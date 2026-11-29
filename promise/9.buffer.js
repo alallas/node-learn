@@ -188,10 +188,28 @@ console.log('验证下手动转化base64的准确性：', b9)
 
 // ============3.1 创建buffer============
 // (1)分配一段固定长度的内存
+// 无论是否小于或大于4k，都新建一个arrayBuffer的独立新内存，不复用内存池的
 const c1 = Buffer.alloc(5)
-console.log('分配一段固定长度的内存：', c1) // <Buffer 00 00 00 00 00>
+console.log('alloc分配一段固定长度的内存：', c1) // <Buffer 00 00 00 00 00>
 
-// (2)将一个值（数组或字符串或arrayBuffer或buffer）转化为buffer格式
+// （2）数据不清零地分配一块内存，速度快，少了遍历清零的步骤
+// 小于4k，从8k共享内存池里面切一块。大于4k，新建一个arrayBuffer的独立新内存
+const c14 = Buffer.allocUnsafe(5)
+console.log('allocUnsafe分配一段固定长度的内存：', c14) // <Buffer f8 43 20 e4 58>
+
+
+// (3)将一个值（数组或字符串或arrayBuffer或buffer）转化为buffer格式
+
+// 对于小于4kb的数据，不会新建一个新内存块，而是在8kb的池子里面里面截取出另一段
+// 对于大于4kb的数据，新建一个新内存块
+// 具体解释如下：
+// 小 Buffer（< 4KB）：
+//   b1.buffer === b2.buffer     → true   ← 底层 ArrayBuffer 对象居然是同一个！
+//   b1.byteOffset = 8, b2.byteOffset = 16 ← 但住在不同的"房间"
+
+// 大 Buffer（≥ 4KB）：
+//   big1.buffer === big2.buffer → false   ← 各自独立拥有一块 ArrayBuffer
+
 
 // 数组：node会把数组的每一个元素当成一个字节，即【0~255 的数字】
 // 如果传入的数组内部不是数字，就会转成数字。比如Number({a: 1})为NaN，被规定转成00
@@ -224,19 +242,8 @@ const c11 = Buffer.from(arrayBuffer1)
 c10[0] = 255
 console.log('为arrayBuffer创建两个buffer窗口：', c10, c11)
 
-// buffer：复制另一个窗口和数据相同的另一片内存区域，是分配一个新的内存区域而不是改写原本内存区的值
-// 在node内部有8kb的内存池，
-// 对于小于4kb的数据，不会新建一个arrayBuffer，而是在arrayBuffer里面截取出另一段，作为窗口看见的地方
-// 对于大于4kb的数据，新建一个arrayBuffer
-
-// 具体解释如下：
-// 小 Buffer（< 4KB）：
-//   b1.buffer === b2.buffer     → true   ← 底层 ArrayBuffer 对象居然是同一个！
-//   b1.byteOffset = 8, b2.byteOffset = 16 ← 但住在不同的"房间"
-
-// 大 Buffer（≥ 4KB）：
-//   big1.buffer === big2.buffer → false   ← 各自独立拥有一块 ArrayBuffer
-
+// buffer：新建另一个窗口，将其开向另一片内存区域，这片内存区域赋值为原来的同数据
+// 不改写原本内存区域的值，根据大于或小于4kb来使用不同策略获取新内存
 const c12 = Buffer.from([4, 5, 6])
 const c13 = Buffer.from(c12)
 c12[0] = 255
@@ -346,10 +353,15 @@ console.log('buffer的isBuffer方法：', e3, e4)
 // length是【视图里的元素个数】
 // byteLength是【视图覆盖的字节数】
 
+
 // Q：元素个数和覆盖的字节数为啥存在不相同的情况
-// A：在Uint32Array这种窗口（视图）里面，1 元素 = 4 字节
-// Buffer / Uint8Array:   1 元素 = 1 字节  → length === byteLength（你实验里都是6）
-// Uint32Array:          1 元素 = 4 字节  → length × 4 = byteLength（4 和 16）
+// A：在Uint8Array（也就是Buffer的父类）这种窗口（视图）里面，1元素=1字节
+//    在Uint32Array这种窗口里面，1元素=4字节
+
+// 字节流:  [b0 b1 b2 b3 b4 b5 ... b15]           ← 对于一个16字节的数据，根据不同的窗口有不同的读取方法
+// Uint8Array  的读法:  16 个"1字节的小窗"   → length === byteLength
+// Uint32Array 的读法:   4 个"4字节的大窗"   → length × 4 = byteLength
+// Float64Array的读法:   2 个"8字节的大窗"   → length × 8 = byteLength
 
 // Q：还有其他长度的属性吗？
 // A：有，bufInstance.buffer.byteLength
@@ -360,7 +372,11 @@ const e5 = Buffer.from([1, 2, [1, 2]]).length
 const e6 = Buffer.from([1, 2, [1, 2]]).byteLength
 const e7 = Buffer.from('我是鹿野，你呢？').length // 八个中文，24个字节
 const e8 = Buffer.from('😀').byteLength // 一个emoji是四个字节
-console.log('buffer的获取长度的属性：', e5, e6, e7, e8)
+const e9 = Buffer.from('😀').length // 一个emoji是四个字节
+console.log('buffer的获取长度的属性：', e5, e6, e7, e8, e9)
+
+
+
 
 
 

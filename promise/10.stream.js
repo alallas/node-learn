@@ -23,6 +23,12 @@ fs.readFile(path.resolve(__dirname, './example/beRead.txt'), 'utf8', (err, data)
 
 // 固定一个窗口用来控制每次读/写的长度，这样内存中只会暂时开辟一块小空间作为文件数据搬运的中转站
 // 简单来说就是：读3个字节，写3个字节，再读3个字节，再写3个字节，这样内存中永远只有3个字节
+
+// 其中open方法的flags参数有六个模式如下，分别表示"不存在时行为 / 是否清空 / 写入位置"：
+//   r  只读，必须存在         r+ 读写，必须存在，不清空
+//   w  只写，创建，清空       w+ 读写，创建，清空
+//   a  只写，创建，尾部追加   a+ 读写，创建，尾部追加
+
 function basicStream(beReadFilePath, toWriteFilePath, cb) {
     // 定义好一个窗口大小，并创建一次一个buffer作为窗口
     const STREAM_LENGTH = 3
@@ -33,7 +39,6 @@ function basicStream(beReadFilePath, toWriteFilePath, cb) {
     let startToWritePosition = 0
 
     // 先把两个文件都打开
-    // r表示读取，w表示写入，a表示追加，r+表示以读取为主也可以写入，w+表示以写入为主也可以读取
     fs.open(beReadFilePath, 'r', (err, beReadFd) => {
         if (err) return cb(err)
         fs.open(toWriteFilePath, 'w', (err, toWriteFd) => {
@@ -80,6 +85,16 @@ basicStream(path.resolve(__dirname, './example/beRead.txt'), path.resolve(__dirn
 
 
 
+// PS：权限位知识：
+// rwx是三个权限标识符号，分别标识可读、可写、可执行。存权限时，用三位比特表示三个权限，有权限就为1，无权限就为0.
+// 比如：rw-就是110，表示可读可写但不可执行。
+
+// 一般表示权限用三组：rw-rw-rw-，分别表示“执行时的用户本身，执行时的用户所在的用户组，其他人”
+// 在存储时实际为110 110 110，转化成八进制就是0o666
+
+
+
+
 
 // ======================2. 可读流======================
 // 上面1.2流的缺点：
@@ -89,48 +104,55 @@ basicStream(path.resolve(__dirname, './example/beRead.txt'), path.resolve(__dirn
 // Q：如何解决A和B混在一起写的问题？A做完之后才做B
 // A：发布订阅模式，事先订阅，A做完之后发布，B收到之后继续做
 
+
 // ============2.1 使用方式============
+// fs基于stream模块底层扩展了一个文件读写方法
 const readStream = fs.createReadStream(path.resolve(__dirname, './example/beRead.txt'), {
     flags: 'r', // 表示为可读流
-    encoding: null, // 编码方式
+    encoding: null, // 编码方式，默认是buffer
     autoClose: true, // 是否在读取完成之后自动关闭
-    highWaterMark: 3, // 每次读多少字节
+    highWaterMark: 3, // 每次读多少字节，默认是64kb，即64 * 1024字节
     start: 0, // 文件读取的开始索引
     end: 19, // 文件读取的结束索引（包含）
 })
 
-// // 订阅打开文件
-// readStream.on('open', () => {
-//     console.log('可读流-文件打开了')
-// })
+// 订阅打开文件
+readStream.on('open', () => {
+    console.log('可读流-文件打开了')
+})
 
-// // 订阅读数据流
-// readStream.on('data', (bufChunk) => {
-//     console.log('可读流-每次读一段之后，得到的数据：', bufChunk)
-//     // 读到一次文件之后就暂停
-//     readStream.pause()
-// })
-// // 1500ms之后就恢复读文件
-// const i = setInterval(() => {
-//     readStream.resume()
-// }, 1500)
+// 订阅读数据流
+readStream.on('data', (bufChunk) => {
+    // 读取默认返回Buffer类型的数据
+    console.log('可读流-每次读一段之后，得到的数据：', bufChunk)
+    // 读到一次文件之后就暂停
+    readStream.pause()
+})
+// 1500ms之后就恢复读文件
+const i = setInterval(() => {
+    readStream.resume()
+}, 1500)
 
-// // 订阅数据流读完
-// readStream.on('end', () => {
-//     console.log('可读流-文件读完了')
-//     clearInterval(i)
-// })
+// 订阅数据流读完
+readStream.on('end', () => {
+    console.log('可读流-文件读完了')
+    clearInterval(i)
+})
 
-// // 订阅关闭文件
-// readStream.on('close', () => {
-//     console.log('可读流-文件关闭了')
-// })
+// 订阅关闭文件
+readStream.on('close', () => {
+    console.log('可读流-文件关闭了')
+})
 
-// // 订阅读取文件出现错误
-// readStream.on('error', () => {
-//     console.log('可读流-读文件过程中出错了')
-// })
+// 订阅读取文件出现错误
+readStream.on('error', () => {
+    console.log('可读流-读文件过程中出错了')
+})
 
+
+// PS：实际上，流有很多种，可读流、可写流是其中的一种
+// open/close是“文件操控”流独有的订阅方法
+// data/end/error和pause/resume是流共有的方法
 
 
 
@@ -198,9 +220,9 @@ class ReadStream extends EventsEmitter {
         //     因为每次往buffer写入的长度是bytesRead，截取后给用户使用的也是bytesRead，其他段的数据即使没有清零，用户也看不见
 
         // 因为用户指定的start和end区间的元素数量有可能小于highWaterMark，因此需要实际计算出计划读取的字节数
-        // this.end - this.offset + 1用来计算出【此时指针】和【结束指针】位置的差别，再+1，因为俩都是指针，这里需要长度
-        const howMuchToRead = this.end ?
-            Math.min(this.end - this.offset + 1, this.highWaterMark) : this.highWaterMark
+        // this.end - this.startToReadPosition + 1用来计算出【此时指针】和【结束指针】位置的差别，再+1，因为俩都是指针，这里需要长度
+        const howMuchToRead = typeof this.end === 'number' ?
+            Math.min(this.end - this.startToReadPosition + 1, this.highWaterMark) : this.highWaterMark
             
         this.midBuffer = Buffer.allocUnsafe(howMuchToRead)
 
@@ -211,7 +233,7 @@ class ReadStream extends EventsEmitter {
             // 递归的终止条件，文件读完了，没东西读
             if (bytesRead === 0) {
                 this.emit('end')
-                destroy()
+                this.destroy()
                 return
             }
 
@@ -221,7 +243,7 @@ class ReadStream extends EventsEmitter {
             this.emit('data', this.midBuffer.slice(0, bytesRead))
 
             // 递归读取文件（没有被pause的情况下）
-            if (flowing) this.read()
+            if (this.flowing) this.read()
         })
     }
     destroy(err) {
@@ -261,7 +283,7 @@ readStream1.on('data', (bufChunk) => {
 })
 const i2 = setInterval(() => {
     readStream1.resume()
-}, 1500)
+}, 2000)
 readStream1.on('end', () => {
     console.log('手写可读流-文件读完了')
     clearInterval(i2)
@@ -277,9 +299,9 @@ readStream1.on('error', () => {
 
 
 
+// ======================3. 可写流======================
 
-
-
+// ============3.1 使用方式============
 
 
 

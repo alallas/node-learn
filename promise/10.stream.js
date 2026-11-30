@@ -223,7 +223,7 @@ class ReadStream extends EventsEmitter {
         // this.end - this.startToReadPosition + 1用来计算出【此时指针】和【结束指针】位置的差别，再+1，因为俩都是指针，这里需要长度
         const howMuchToRead = typeof this.end === 'number' ?
             Math.min(this.end - this.startToReadPosition + 1, this.highWaterMark) : this.highWaterMark
-            
+
         this.midBuffer = Buffer.allocUnsafe(howMuchToRead)
 
         // 开始读
@@ -266,34 +266,34 @@ class ReadStream extends EventsEmitter {
 }
 
 // ======验证开始======
-const readStream1 = new ReadStream(path.resolve(__dirname, './example/beRead.txt'), {
-    flags: 'r',
-    encoding: null,
-    autoClose: true,
-    highWaterMark: 3,
-    start: 0,
-    end: 19,
-})
-readStream1.on('open', () => {
-    console.log('手写可读流-文件打开了')
-})
-readStream1.on('data', (bufChunk) => {
-    console.log('手写可读流-每次读一段之后，得到的数据：', bufChunk)
-    readStream1.pause()
-})
-const i2 = setInterval(() => {
-    readStream1.resume()
-}, 2000)
-readStream1.on('end', () => {
-    console.log('手写可读流-文件读完了')
-    clearInterval(i2)
-})
-readStream1.on('close', () => {
-    console.log('手写可读流-文件关闭了')
-})
-readStream1.on('error', () => {
-    console.log('手写可读流-读文件过程中出错了')
-})
+// const readStream1 = new ReadStream(path.resolve(__dirname, './example/beRead.txt'), {
+//     flags: 'r',
+//     encoding: null,
+//     autoClose: true,
+//     highWaterMark: 3,
+//     start: 0,
+//     end: 19,
+// })
+// readStream1.on('open', () => {
+//     console.log('手写可读流-文件打开了')
+// })
+// readStream1.on('data', (bufChunk) => {
+//     console.log('手写可读流-每次读一段之后，得到的数据：', bufChunk)
+//     readStream1.pause()
+// })
+// const i2 = setInterval(() => {
+//     readStream1.resume()
+// }, 2000)
+// readStream1.on('end', () => {
+//     console.log('手写可读流-文件读完了')
+//     clearInterval(i2)
+// })
+// readStream1.on('close', () => {
+//     console.log('手写可读流-文件关闭了')
+// })
+// readStream1.on('error', () => {
+//     console.log('手写可读流-读文件过程中出错了')
+// })
 // ======验证结束======
 
 
@@ -302,6 +302,51 @@ readStream1.on('error', () => {
 // ======================3. 可写流======================
 
 // ============3.1 使用方式============
+// （1）基本使用方法
+
+// 原理是：第一次写文件的一小部分，是真的在从内存往磁盘搬运数据
+// 接着继续同步执行write，把数据放入缓存队列，等第一个处理好之后，才从队列逐个取出数据继续写入
+
+
+const writeStream = fs.createWriteStream(path.resolve(__dirname, './example/toWrite2.txt'), {
+    flags: 'w',
+    encoding: null,
+    autoClose: true,
+    highWaterMark: 3,
+    start: 0,
+})
+
+writeStream.on('open', () => {
+    console.log('可写流-文件打开了')
+})
+
+let flag
+flag = writeStream.write(1)
+flag = writeStream.write(1)
+flag = writeStream.write(1)
+console.log('可写流-同步写入三个字节之后，flag变为:', flag)
+flag = writeStream.write(1)
+console.log('可写流-同步写入四个字节之后，flag变为:', flag)
+
+// 每次缓存队列被清空了，此时的数据也写入完毕，才会触发drain
+writeStream.on('drain', () => {
+    console.log('可写流-缓存清空了，此时也写入完毕')
+})
+
+writeStream.on('close', () => {
+    console.log('可写流-文件关闭了')
+})
+
+
+
+
+
+
+
+
+
+
+
 
 
 

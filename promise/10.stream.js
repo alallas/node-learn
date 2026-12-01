@@ -108,7 +108,7 @@ basicStream(path.resolve(__dirname, './example/beRead.txt'), path.resolve(__dirn
 // ============2.1 使用方式============
 // fs基于stream模块底层扩展了一个文件读写方法
 const readStream = fs.createReadStream(path.resolve(__dirname, './example/beRead.txt'), {
-    flags: 'r', // 表示为可读流
+    flags: 'r', // 文件open方法的flags参数
     encoding: null, // 编码方式，默认是buffer
     autoClose: true, // 是否在读取完成之后自动关闭
     highWaterMark: 3, // 每次读多少字节，默认是64kb，即64 * 1024字节
@@ -303,35 +303,44 @@ class ReadStream extends EventsEmitter {
 
 // ============3.1 使用方式============
 // （1）基本使用方法
-
 // 原理是：第一次写文件的一小部分，是真的在从内存往磁盘搬运数据
 // 接着继续同步执行write，把数据放入缓存队列，等第一个处理好之后，才从队列逐个取出数据继续写入
 
-
 const writeStream = fs.createWriteStream(path.resolve(__dirname, './example/toWrite2.txt'), {
-    flags: 'w',
-    encoding: null,
-    autoClose: true,
-    highWaterMark: 3,
-    start: 0,
+    flags: 'w', // 文件open方法的flags参数
+    encoding: null, // 编码方式，默认为buffer
+    autoClose: true, // 写完之后（用户手动调用end之后）是否默认关闭文件
+    start: 0, // 从文件的哪里开始写入
+    highWaterMark: 3, // 缓冲区的上限值，可以突破，突破之后实际上还能把数据落盘到文件中
 })
 
 writeStream.on('open', () => {
     console.log('可写流-文件打开了')
 })
 
-let flag
-flag = writeStream.write(1)
-flag = writeStream.write(1)
-flag = writeStream.write(1)
-console.log('可写流-同步写入三个字节之后，flag变为:', flag)
-flag = writeStream.write(1)
-console.log('可写流-同步写入四个字节之后，flag变为:', flag)
+// write的入参：需要是string或者buffer
+// write的返回值：表示“是否建议继续写入”，
+//               本质上表示当前缓存区长度是否小于highWaterMark（大于等于highWaterMark就不建议继续写入了）
+let canContinue
+canContinue = writeStream.write('1')
+canContinue = writeStream.write('1')
+console.log('可写流-同步写入两个字节之后，write返回值为:', canContinue)
+canContinue = writeStream.write('1')
+console.log('可写流-同步写入三个字节之后，write返回值为:', canContinue)
 
-// 每次缓存队列被清空了，此时的数据也写入完毕，才会触发drain
+// 如果超过窗口还继续write，最后也是会被写到文件内的
+canContinue = writeStream.write('1')
+
+// 满足两个条件，drain才会触发：
+// 1、缓存队列被清空了，此时的缓冲区长度肯定为0
+// 2、缓冲区曾经大于等于上限阈值
 writeStream.on('drain', () => {
-    console.log('可写流-缓存清空了，此时也写入完毕')
+    console.log('可写流-缓存队列清空了，缓冲区曾经大于等于上限阈值')
 })
+
+// 可写流需要手动调用end方法才会触发close事件，因为程序不知道什么时候写完，用户才知道
+// 可读流不需要手动调用end方法的原因是，文件被读完了，就是关闭文件的时刻，程序自然会知道
+writeStream.end()
 
 writeStream.on('close', () => {
     console.log('可写流-文件关闭了')
@@ -340,11 +349,163 @@ writeStream.on('close', () => {
 
 
 
+// （2）和可读流一起使用（普遍的写法）
+const rs = fs.createReadStream(path.resolve(__dirname, './example/beRead.txt'), {
+    highWaterMark: 2
+})
+const ws = fs.createWriteStream(path.resolve(__dirname, './example/toWrite3.txt'), {
+    flags: 'w',
+    highWaterMark: 4
+})
+
+let canContinue1
+rs.on('data', (bufChunk) => {
+    // 读了文件拿到buffer数据之后就开始写入
+    canContinue1 = ws.write(bufChunk)
+
+    // 超出缓冲区上限之后先暂停读取
+    if (!canContinue1) {
+        console.log('可读可写流配合示例-暂停读取')
+        rs.pause()
+    }
+})
+
+// 等到所有缓存清空完就继续读取，然后触发data执行继续写入
+ws.on('drain', () => {
+    rs.resume()
+})
+
+// 等到要读取的文件没有数据了，一定要手动关闭
+rs.on('end', () => {
+    console.log('可读可写流配合示例-读取完毕，关闭写入')
+    ws.end()
+})
 
 
 
 
 
+
+// ============3.2 原理============
+
+// 明确缓冲区和缓存队列的区别：
+// 1、缓冲区是针对highWaterMark（缓冲区的上限值）提出的
+//      缓冲区包含【缓存队列】和【正在落盘但还没实际落盘成功的数据】，其长度等于这两者之和
+// 2、缓存队列是除了正在落盘的数据，其他同步调用write方法传入的数据都放到一个list里面，等待上一个搬运完毕之后才搬运下一个
+
+// Q：为啥要设计缓冲区，而不是只用缓存队列
+// A：有一个场景：要写入10个每个200字节的数据，highWaterMark是1024。
+// 那么我write方法依次执行，缓存队列涨到2000，后续底层的fs.write陆续完成，队列从10个消费到只剩1个，此时实际未落盘的数据只有200字节
+// 如果按照【只设计缓存队列，在缓存队列为空的时候才建议可继续write】，那此时write还是返回false，即使此时未落盘的数据远低于highWaterMark
+
+// 其实实际上来看，同步调用write完毕之后，才会开始进行fs.write落盘，不会出现“边write边落盘完毕”，因为落盘是异步的（同步循环不结束、事件循环不轮转，回调就没机会执行）
+// 但常常的场景是用户在setTimeout里面继续写write，这时之前的几轮fs.write已经落盘完毕了，
+// 所以会出现明明实际还剩一点点没落盘，低于highWaterMark，却返回false告诉我不要继续写了（缓存队列还没清空）
+
+
+// Q：为啥drain事件的触发时机，不只是缓存队列被清空，还要加上【缓冲区曾经超出上限】的条件
+// A：因为如果只是缓存队列被清空，其实会被触发很多次，原因是设计上缓冲区尽可能少次地满足文件的写入，缓冲区曾经超出上限的条件不容易被满足
+//    加上这个【缓冲区曾经超出上限】的条件之后，能够更好地服务大size文件。外部用户通过write()的返回值来暂停write，通过drain来恢复
+
+
+class WriteStream extends EventsEmitter {
+    constructor(toWriteFilePath, options) {
+        super()
+        // 外部传入的参数
+        this.toWriteFilePath = toWriteFilePath;
+        this.openFlags = options.flags || 'w';
+        this.encoding = options.encoding || null;
+        this.autoClose = options.autoClose || true;
+        this.highWaterMark = options.highWaterMark || 3
+        this.start = options.start || 0
+
+        // 内部需要的参数
+        this.toWriteFd = null // 要打开的文件fd
+        this.startToWritePosition = this.start // 开始写入文件的索引（指针）
+
+        this.cacheList = [] // 数据缓存队列
+        this.cacheZoneLength = 0 // 此时此刻未落盘的数据总长度（包含“缓存队列数据的长度”和“正在但未完全写入磁盘数据的长度”）
+        this.needDrain = false // 缓冲区是否曾经大于等于highWaterMark，即超出上限
+
+        // 新建实例的时候就打开文件，等到调用write()的时候才开始调度并写入
+        this.open()
+    }
+    open() {
+        fs.open(this.toWriteFilePath, this.openFlags, (err, toWriteFd) => {
+            if (err) return destroy(err)
+            this.toWriteFd = toWriteFd
+            this.emit('open')
+        })
+    }
+
+    // 【这个write更多是调度功能，_write才是真正的写入的功能】
+    // 这么设计的原因是: 用户在外部会同步调用write方法，write需要做好调度，判断什么时候真正写入，什么时候放入队列
+    //                  把调度和实际执行两个功能分离开
+    write(chunk, cb = () => { }) {
+        // 因为这里是调度逻辑，_write只是写入，因此写完一个chunk数据之后，交给回调上层也就是write处理下一个数据
+        const _writeCb = () => {
+            cb()
+            this.dealWithNext()
+        }
+
+        // 没有缓存的时候写入，是真的从内存往磁盘搬运数据
+        if (this.cacheList.length === 0) {
+            _write(chunk, _writeCb)
+        } else {
+            // 有缓存的时候写入，就把外部传入的数据放到缓存队列里面
+            this.cacheList.push({ data: chunk, cb: _writeCb })
+        }
+
+        // 处理返回值，给当前的缓冲区记录上此时的新数据长度，并对比上限阈值，返回是否继续写入的建议
+        this.cacheZoneLength += chunk.length
+        const canContinue = this.cacheZoneLength < this.highWaterMark
+        // 如果曾经超出上限，记录一下
+        if (!canContinue) this.needDrain = true
+        return canContinue
+    }
+
+    // 下面这个_write类似于doWrite方法，是真正写入文件的方法，区别于做调度用的write方法
+    _write(chunk, cb) {
+        // 因为这是真正写入文件的方法，所以才需要toWriteFd
+        // 文件还没打开的时候，需要等文件打开才往下操作
+        if (!this.toWriteFd) return this.once('open', () => _write(chunk, cb))
+
+        const buffer = Buffer.allocUnsafe(chunk.length)
+        fs.write(this.toWriteFd, buffer, 0, chunk.length, this.startToWritePosition, (err, writtenBytes) => {
+            if (err) return destroy(err)
+
+            // 更新下一次写入的指针
+            this.startToWritePosition += writtenBytes
+            // 更新缓冲区长度
+            this.cacheZoneLength -= writtenBytes
+
+            // 把调度逻辑交回给调度函数，这里只是执行回调
+            cb()
+        })
+    }
+
+    // 处理下一次读取的函数
+    // Q：为啥要单独独立一个函数出来
+    // A：是因为不仅要处理下一个，还要判断缓存队列是否已经清空
+    dealWithNext() {
+        const nextChunk = this.cacheList.shift()
+        if (nextChunk) {
+            this._write(nextChunk.data, nextChunk.cb)
+        } else {
+            if (this.needDrain) {
+                // 1、队列没有数据
+                // 2、缓冲区曾经超出上限
+                // 就触发drain
+                this.emit('drain')
+            }
+        }
+    }
+
+    destroy(err) {
+        if (err) this.emit('error', err)
+        if (this.autoClose) fs.close(this.toWriteFd, () => this.emit('close'))
+    }
+}
 
 
 

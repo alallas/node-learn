@@ -340,6 +340,7 @@ function multipleWrite() {
     if (ind >= 10) {
         // 可写流需要手动调用end方法才会触发close事件，因为程序不知道什么时候写完，用户才知道
         // 可读流不需要手动调用end方法的原因是，文件被读完了，就是关闭文件的时刻，程序自然会知道
+        // （调用end之后就不会触发drain事件了）
         writeStream.end()
     }
 }
@@ -481,7 +482,7 @@ class WriteStream extends EventsEmitter {
         //    本质上，isWritting是用来标识正在进行落盘操作的（用于在end的时候判断是否还有在执行落盘操作的）
         if (!this.isWritting) {
             this.isWritting = true
-            _write(buffer, _writeCb)
+            this._write(buffer, _writeCb)
         } else {
             // 有chunk正在落盘的时候写入，就把外部传入的数据放到缓存队列里面
             this.cacheList.push({ data: buffer, cb: _writeCb })
@@ -499,7 +500,7 @@ class WriteStream extends EventsEmitter {
     _write(buffer, cb) {
         // 因为这是真正写入文件的方法，所以才需要toWriteFd，toWriteFd的判断不要写在_write调度方法
         // 文件还没打开的时候，需要等文件打开才往下操作
-        if (!this.toWriteFd) return this.once('open', () => _write(chunk, cb))
+        if (!this.toWriteFd) return this.once('open', () => this._write(chunk, cb))
 
         fs.write(this.toWriteFd, buffer, 0, buffer.byteLength, this.startToWritePosition, (err, writtenBytes) => {
             if (err) return this.destroy(err)
@@ -552,7 +553,7 @@ class WriteStream extends EventsEmitter {
         this.ending = true
 
         // 队列为空且没有正在落盘的写入
-        if (this.cacheList.length === 0 && !isWritting) {
+        if (this.cacheList.length === 0 && !this.isWritting) {
             this._finish()
         }
         // 队列还有数据或正在落盘中，等dealWithNext中直接调用finish处理
@@ -561,7 +562,7 @@ class WriteStream extends EventsEmitter {
     // 真正结束的函数，调度在end处实现
     _finish() {
         this.emit('finish')
-        this.destory()
+        this.destroy()
     }
 
     destroy(err) {
@@ -571,7 +572,30 @@ class WriteStream extends EventsEmitter {
 }
 
 
-
+// ======验证开始======
+const rs1 = new ReadStream(path.resolve(__dirname, './example/beRead.txt'), {
+    highWaterMark: 2
+})
+const ws1 = new WriteStream(path.resolve(__dirname, './example/toWrite4.txt'), {
+    flags: 'w',
+    highWaterMark: 4
+})
+let canContinue2
+rs1.on('data', (bufChunk) => {
+    canContinue2 = ws1.write(bufChunk)
+    if (!canContinue2) {
+        console.log('手写-可读可写流配合示例-暂停读取')
+        rs1.pause()
+    }
+})
+ws1.on('drain', () => {
+    rs1.resume()
+})
+rs1.on('end', () => {
+    console.log('手写-可读可写流配合示例-读取完毕，关闭写入')
+    ws1.end()
+})
+// ======验证结束======
 
 
 

@@ -224,7 +224,7 @@ class ReadStream extends EventsEmitter {
         const howMuchToRead = typeof this.end === 'number' ?
             Math.min(this.end - this.startToReadPosition + 1, this.highWaterMark) : this.highWaterMark
 
-        this.midBuffer = Buffer.allocUnsafe(howMuchToRead)
+        this.midBuffer = Buffer.allocUnsafe(howMuchToRead, this.encoding)
 
         // 开始读
         fs.read(this.beReadFd, this.midBuffer, 0, howMuchToRead, this.startToReadPosition, (err, bytesRead) => {
@@ -308,7 +308,7 @@ class ReadStream extends EventsEmitter {
 
 const writeStream = fs.createWriteStream(path.resolve(__dirname, './example/toWrite2.txt'), {
     flags: 'w', // 文件open方法的flags参数
-    encoding: null, // 编码方式，默认为buffer
+    encoding: null, // 创建buffer的编码方式，默认为buffer
     autoClose: true, // 写完之后（用户手动调用end之后）是否默认关闭文件
     start: 0, // 从文件的哪里开始写入
     highWaterMark: 3, // 缓冲区的上限值，可以突破，突破之后实际上还能把数据落盘到文件中
@@ -425,14 +425,16 @@ class WriteStream extends EventsEmitter {
 
         this.cacheList = [] // 数据缓存队列
         this.cacheZoneLength = 0 // 此时此刻未落盘的数据总长度（包含“缓存队列数据的长度”和“正在但未完全写入磁盘数据的长度”）
+
         this.needDrain = false // 缓冲区是否曾经大于等于highWaterMark，即超出上限
+        this.isFirstWritting = true // 是否（每一轮处理缓存队列的）第一次写入，即是否需要真正执行写入方法
 
         // 新建实例的时候就打开文件，等到调用write()的时候才开始调度并写入
         this.open()
     }
     open() {
         fs.open(this.toWriteFilePath, this.openFlags, (err, toWriteFd) => {
-            if (err) return destroy(err)
+            if (err) return this.destroy(err)
             this.toWriteFd = toWriteFd
             this.emit('open')
         })
@@ -449,7 +451,10 @@ class WriteStream extends EventsEmitter {
         }
 
         // 没有缓存的时候写入，是真的从内存往磁盘搬运数据
-        if (this.cacheList.length === 0) {
+        // Q：为啥要用isFirstWritting来控制【是否每一轮队列清空后的第一次写入】？不能用this.cacheList.length吗？
+        // A：用this.cacheList.length，第一次和第二次的缓存队列长度都是0！，只能用一个开关控制
+        if (isFirstWritting) {
+            isFirstWritting = false
             _write(chunk, _writeCb)
         } else {
             // 有缓存的时候写入，就把外部传入的数据放到缓存队列里面
@@ -466,13 +471,14 @@ class WriteStream extends EventsEmitter {
 
     // 下面这个_write类似于doWrite方法，是真正写入文件的方法，区别于做调度用的write方法
     _write(chunk, cb) {
-        // 因为这是真正写入文件的方法，所以才需要toWriteFd
+        // 因为这是真正写入文件的方法，所以才需要toWriteFd，toWriteFd的判断不要写在_write调度方法
         // 文件还没打开的时候，需要等文件打开才往下操作
         if (!this.toWriteFd) return this.once('open', () => _write(chunk, cb))
 
-        const buffer = Buffer.allocUnsafe(chunk.length)
+        // 格式化chunk，用户传入的可能是字符串也可能是buffer
+        chunk = Buffer.isBuffer(chunk) ? chunk : Bufer.from(chunk, this.encoding)
         fs.write(this.toWriteFd, buffer, 0, chunk.length, this.startToWritePosition, (err, writtenBytes) => {
-            if (err) return destroy(err)
+            if (err) return this.destroy(err)
 
             // 更新下一次写入的指针
             this.startToWritePosition += writtenBytes
@@ -490,15 +496,25 @@ class WriteStream extends EventsEmitter {
     dealWithNext() {
         const nextChunk = this.cacheList.shift()
         if (nextChunk) {
+            // 继续用下一个数据执行_write
             this._write(nextChunk.data, nextChunk.cb)
         } else {
+            // 把“第一次真实写入”的标识复位
+            isFirstWritting = true
+
+            // 1、队列没有数据
+            // 2、缓冲区曾经超出上限
+            // 就触发drain
             if (this.needDrain) {
-                // 1、队列没有数据
-                // 2、缓冲区曾经超出上限
-                // 就触发drain
                 this.emit('drain')
+                // 记得要把needDrain复位！
+                this.needDrain = false
             }
         }
+    }
+
+    end() {
+        
     }
 
     destroy(err) {

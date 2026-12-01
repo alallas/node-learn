@@ -109,7 +109,7 @@ basicStream(path.resolve(__dirname, './example/beRead.txt'), path.resolve(__dirn
 // fs基于stream模块底层扩展了一个文件读写方法
 const readStream = fs.createReadStream(path.resolve(__dirname, './example/beRead.txt'), {
     flags: 'r', // 文件open方法的flags参数
-    encoding: null, // 编码方式，默认是buffer
+    encoding: null, // 创建buffer的编码方式，默认为buffer
     autoClose: true, // 是否在读取完成之后自动关闭
     highWaterMark: 3, // 每次读多少字节，默认是64kb，即64 * 1024字节
     start: 0, // 文件读取的开始索引
@@ -165,7 +165,7 @@ class ReadStream extends EventsEmitter {
         // 外部传入的参数进行标准化
         this.beReadFilePath = beReadFilePath
         this.openFlags = options.flags || 'r'
-        this.encoding = options.encoding || null
+        this.encoding = options.encoding || 'utf8'
         this.autoClose = options.autoClose || true
         this.highWaterMark = options.highWaterMark || 3
         this.start = options.start || 0
@@ -399,8 +399,8 @@ rs.on('end', () => {
 // 如果按照【只设计缓存队列，在缓存队列为空的时候才建议可继续write】，那此时write还是返回false，即使此时未落盘的数据远低于highWaterMark
 
 // 其实实际上来看，同步调用write完毕之后，才会开始进行fs.write落盘，不会出现“边write边落盘完毕”，因为落盘是异步的（同步循环不结束、事件循环不轮转，回调就没机会执行）
-// 但常常的场景是用户在setTimeout里面继续写write，这时之前的几轮fs.write已经落盘完毕了，
-// 所以会出现明明实际还剩一点点没落盘，低于highWaterMark，却返回false告诉我不要继续写了（缓存队列还没清空）
+// 但普遍的场景是用户在setTimeout里面继续写write，这时之前的几轮fs.write已经落盘完毕了，
+// 所以会出现这样的错误：明明实际还剩一点点没落盘，低于highWaterMark，write却返回false告诉我不要继续写了（缓存队列还没清空）
 
 
 // Q：为啥drain事件的触发时机，不只是缓存队列被清空，还要加上【缓冲区曾经超出上限】的条件
@@ -408,13 +408,17 @@ rs.on('end', () => {
 //    加上这个【缓冲区曾经超出上限】的条件之后，能够更好地服务大size文件。外部用户通过write()的返回值来暂停write，通过drain来恢复
 
 
+// 需要理解清楚，缓存队列和是否正在落盘的关系，一个是数据【等待被使用】，一个是数据【正在被使用】
+// 缓存队列是否有数据不代表这一轮是否开始或结束，因为把数据从队列拿出来进行落盘是需要一定时间的，此时此刻还有数据正在被使用中
+// 缓冲区cacheZoneLength和是否有chunk正在落盘isWritting都是用于判断数据是否被占用的
+
 class WriteStream extends EventsEmitter {
     constructor(toWriteFilePath, options) {
         super()
         // 外部传入的参数
         this.toWriteFilePath = toWriteFilePath;
         this.openFlags = options.flags || 'w';
-        this.encoding = options.encoding || null;
+        this.encoding = options.encoding || 'utf8';
         this.autoClose = options.autoClose || true;
         this.highWaterMark = options.highWaterMark || 3
         this.start = options.start || 0
@@ -427,7 +431,8 @@ class WriteStream extends EventsEmitter {
         this.cacheZoneLength = 0 // 此时此刻未落盘的数据总长度（包含“缓存队列数据的长度”和“正在但未完全写入磁盘数据的长度”）
 
         this.needDrain = false // 缓冲区是否曾经大于等于highWaterMark，即超出上限
-        this.isFirstWritting = true // 是否（每一轮处理缓存队列的）第一次写入，即是否需要真正执行写入方法
+        this.isWritting = false // 当前有没有一个chunk正在落盘（用于决定是否真正开始调用fs.read）
+        this.ending = false // 用户是否手动调用过end方法
 
         // 新建实例的时候就打开文件，等到调用write()的时候才开始调度并写入
         this.open()
@@ -444,25 +449,32 @@ class WriteStream extends EventsEmitter {
     // 这么设计的原因是: 用户在外部会同步调用write方法，write需要做好调度，判断什么时候真正写入，什么时候放入队列
     //                  把调度和实际执行两个功能分离开
     write(chunk, cb = () => { }) {
+        // 判断是否已经被手动结束
+        if (this.ending) return this.emit('error', new Error('用户已经调用end，不能继续调用write'))
+
+        // 格式化chunk，用户传入的可能是字符串也可能是buffer
+        const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, this.encoding)
+
         // 因为这里是调度逻辑，_write只是写入，因此写完一个chunk数据之后，交给回调上层也就是write处理下一个数据
         const _writeCb = () => {
             cb()
             this.dealWithNext()
         }
 
-        // 没有缓存的时候写入，是真的从内存往磁盘搬运数据
-        // Q：为啥要用isFirstWritting来控制【是否每一轮队列清空后的第一次写入】？不能用this.cacheList.length吗？
-        // A：用this.cacheList.length，第一次和第二次的缓存队列长度都是0！，只能用一个开关控制
-        if (isFirstWritting) {
-            isFirstWritting = false
-            _write(chunk, _writeCb)
+        // 没有一个chunk正在落盘的时候写入，是真的从内存往磁盘搬运数据
+        // Q：为啥要用isWritting来控制【是否真正调用read方法而不是放入队列】？不能用this.cacheList.length吗？
+        // A：用this.cacheList.length，第一次和第二次的缓存队列长度都是0！
+        //    本质上，isWritting是用来标识正在进行落盘操作的（用于在end的时候判断是否还有在执行落盘操作的）
+        if (!this.isWritting) {
+            this.isWritting = true
+            _write(buffer, _writeCb)
         } else {
-            // 有缓存的时候写入，就把外部传入的数据放到缓存队列里面
-            this.cacheList.push({ data: chunk, cb: _writeCb })
+            // 有chunk正在落盘的时候写入，就把外部传入的数据放到缓存队列里面
+            this.cacheList.push({ data: buffer, cb: _writeCb })
         }
 
         // 处理返回值，给当前的缓冲区记录上此时的新数据长度，并对比上限阈值，返回是否继续写入的建议
-        this.cacheZoneLength += chunk.length
+        this.cacheZoneLength += buffer.byteLength
         const canContinue = this.cacheZoneLength < this.highWaterMark
         // 如果曾经超出上限，记录一下
         if (!canContinue) this.needDrain = true
@@ -470,14 +482,12 @@ class WriteStream extends EventsEmitter {
     }
 
     // 下面这个_write类似于doWrite方法，是真正写入文件的方法，区别于做调度用的write方法
-    _write(chunk, cb) {
+    _write(buffer, cb) {
         // 因为这是真正写入文件的方法，所以才需要toWriteFd，toWriteFd的判断不要写在_write调度方法
         // 文件还没打开的时候，需要等文件打开才往下操作
         if (!this.toWriteFd) return this.once('open', () => _write(chunk, cb))
 
-        // 格式化chunk，用户传入的可能是字符串也可能是buffer
-        chunk = Buffer.isBuffer(chunk) ? chunk : Bufer.from(chunk, this.encoding)
-        fs.write(this.toWriteFd, buffer, 0, chunk.length, this.startToWritePosition, (err, writtenBytes) => {
+        fs.write(this.toWriteFd, buffer, 0, buffer.byteLength, this.startToWritePosition, (err, writtenBytes) => {
             if (err) return this.destroy(err)
 
             // 更新下一次写入的指针
@@ -499,8 +509,9 @@ class WriteStream extends EventsEmitter {
             // 继续用下一个数据执行_write
             this._write(nextChunk.data, nextChunk.cb)
         } else {
-            // 把“第一次真实写入”的标识复位
-            isFirstWritting = true
+            // 队列为空的情况
+            // 此时如果队列为空，又是在写入完毕之后判断的，需要复位isWritting，标识落盘结束了
+            this.isWritting = false
 
             // 1、队列没有数据
             // 2、缓冲区曾经超出上限
@@ -510,11 +521,32 @@ class WriteStream extends EventsEmitter {
                 // 记得要把needDrain复位！
                 this.needDrain = false
             }
-        }
+
+            // 如果用户之前调用过end，就需要finish
+            if (this.ending) this._finish()
+        } 
     }
 
-    end() {
-        
+    // 用户手动调用end，本函数需要承担调度的功能。
+    // 分两种情况，一种是队列空且没有正在落盘的写入，一种是队列还有数据或正在落盘中
+    end(cb) {
+        // 先处理用户给的回调，是结束finish的时候触发
+        if (cb) this.once('finish', cb)
+
+        // 做标识，阻止write继续调用，在dealWithNext中判断是否finish
+        this.ending = true
+
+        // 队列为空且没有正在落盘的写入
+        if (this.cacheList.length === 0 && !isWritting) {
+            this._finish()
+        }
+        // 队列还有数据或正在落盘中，等dealWithNext中直接调用finish处理
+    }
+
+    // 真正结束的函数，调度在end处实现
+    _finish() {
+        this.emit('finish')
+        this.destory()
     }
 
     destroy(err) {

@@ -331,16 +331,30 @@ console.log('可写流-同步写入三个字节之后，write返回值为:', can
 // 如果超过窗口还继续write，最后也是会被写到文件内的
 canContinue = writeStream.write('1')
 
+let ind = 0
+function multipleWrite() {
+    let canContinue = true
+    while (ind < 10 && canContinue) {
+        canContinue = writeStream.write(`${ind++}`)
+    }
+    if (ind >= 10) {
+        // 可写流需要手动调用end方法才会触发close事件，因为程序不知道什么时候写完，用户才知道
+        // 可读流不需要手动调用end方法的原因是，文件被读完了，就是关闭文件的时刻，程序自然会知道
+        writeStream.end()
+    }
+}
+
 // 满足两个条件，drain才会触发：
 // 1、缓存队列被清空了，此时的缓冲区长度肯定为0
 // 2、缓冲区曾经大于等于上限阈值
 writeStream.on('drain', () => {
     console.log('可写流-缓存队列清空了，缓冲区曾经大于等于上限阈值')
+    // 队列清空就继续写
+    multipleWrite()
 })
 
-// 可写流需要手动调用end方法才会触发close事件，因为程序不知道什么时候写完，用户才知道
-// 可读流不需要手动调用end方法的原因是，文件被读完了，就是关闭文件的时刻，程序自然会知道
-writeStream.end()
+// 外面执行一次
+multipleWrite()
 
 writeStream.on('close', () => {
     console.log('可写流-文件关闭了')
@@ -370,7 +384,7 @@ rs.on('data', (bufChunk) => {
     }
 })
 
-// 等到所有缓存清空完就继续读取，然后触发data执行继续写入
+// 等到所有缓存清空完毕且没有正在落盘的数据就继续读取，然后触发data执行继续写入
 ws.on('drain', () => {
     rs.resume()
 })
@@ -509,22 +523,23 @@ class WriteStream extends EventsEmitter {
             // 继续用下一个数据执行_write
             this._write(nextChunk.data, nextChunk.cb)
         } else {
-            // 队列为空的情况
+            // 队列为空的情况：
+
+            // 如果用户之前调用过end，就需要finish
+            if (this.ending) return this._finish()
+
             // 此时如果队列为空，又是在写入完毕之后判断的，需要复位isWritting，标识落盘结束了
             this.isWritting = false
 
+            // 触发drain事件，条件如下：
             // 1、队列没有数据
             // 2、缓冲区曾经超出上限
-            // 就触发drain
             if (this.needDrain) {
                 this.emit('drain')
                 // 记得要把needDrain复位！
                 this.needDrain = false
             }
-
-            // 如果用户之前调用过end，就需要finish
-            if (this.ending) this._finish()
-        } 
+        }
     }
 
     // 用户手动调用end，本函数需要承担调度的功能。

@@ -263,6 +263,23 @@ class ReadStream extends EventsEmitter {
             this.read()
         }
     }
+
+    // 第四部分管道的源码
+    pipe(ws) {
+        // 读取到数据就开始写入，直到缓冲区满了
+        this.on('data', (buf) => {
+            const canContinue = ws.write(buf)
+            if (!canContinue) this.pause()
+        })
+        // 队列清空之后恢复读取，继续触发data的回调写入
+        ws.on('drain', () => {
+            this.resume()
+        })
+        // 数据全部读取完毕之后，手动end结束
+        this.on('end', () => {
+            ws.end()
+        })
+    }
 }
 
 // ======验证开始======
@@ -302,7 +319,6 @@ class ReadStream extends EventsEmitter {
 // ======================3. 可写流======================
 
 // ============3.1 使用方式============
-// （1）基本使用方法
 // 原理是：第一次写文件的一小部分，是真的在从内存往磁盘搬运数据
 // 接着继续同步执行write，把数据放入缓存队列，等第一个处理好之后，才从队列逐个取出数据继续写入
 
@@ -318,6 +334,7 @@ writeStream.on('open', () => {
     console.log('可写流-文件打开了')
 })
 
+// （1）基本的演示：
 // write的入参：需要是string或者buffer
 // write的返回值：表示“是否建议继续写入”，
 //               本质上表示当前缓存区长度是否小于highWaterMark（大于等于highWaterMark就不建议继续写入了）
@@ -331,6 +348,8 @@ console.log('可写流-同步写入三个字节之后，write返回值为:', can
 // 如果超过窗口还继续write，最后也是会被写到文件内的
 canContinue = writeStream.write('1')
 
+
+// （2）接下来是控制写入的演示：
 let ind = 0
 function multipleWrite() {
     let canContinue = true
@@ -350,7 +369,7 @@ function multipleWrite() {
 // 2、缓冲区曾经大于等于上限阈值
 writeStream.on('drain', () => {
     console.log('可写流-缓存队列清空了，缓冲区曾经大于等于上限阈值')
-    // 队列清空就继续写
+    // 每一次队列清空就继续写
     multipleWrite()
 })
 
@@ -360,44 +379,6 @@ multipleWrite()
 writeStream.on('close', () => {
     console.log('可写流-文件关闭了')
 })
-
-
-
-
-// （2）和可读流一起使用（普遍的写法）
-const rs = fs.createReadStream(path.resolve(__dirname, './example/beRead.txt'), {
-    highWaterMark: 2
-})
-const ws = fs.createWriteStream(path.resolve(__dirname, './example/toWrite3.txt'), {
-    flags: 'w',
-    highWaterMark: 4
-})
-
-let canContinue1
-rs.on('data', (bufChunk) => {
-    // 读了文件拿到buffer数据之后就开始写入
-    canContinue1 = ws.write(bufChunk)
-
-    // 超出缓冲区上限之后先暂停读取
-    if (!canContinue1) {
-        console.log('可读可写流配合示例-暂停读取')
-        rs.pause()
-    }
-})
-
-// 等到所有缓存清空完毕且没有正在落盘的数据就继续读取，然后触发data执行继续写入
-ws.on('drain', () => {
-    rs.resume()
-})
-
-// 等到要读取的文件没有数据了，一定要手动关闭
-rs.on('end', () => {
-    console.log('可读可写流配合示例-读取完毕，关闭写入')
-    ws.end()
-})
-
-
-
 
 
 
@@ -501,7 +482,7 @@ class WriteStream extends EventsEmitter {
     _write(buffer, cb) {
         // 因为这是真正写入文件的方法，所以才需要toWriteFd，toWriteFd的判断不要写在_write调度方法
         // 文件还没打开的时候，需要等文件打开才往下操作
-        if (!this.toWriteFd) return this.once('open', () => this._write(chunk, cb))
+        if (!this.toWriteFd) return this.once('open', () => this._write(buffer, cb))
 
         fs.write(this.toWriteFd, buffer, 0, buffer.byteLength, this.startToWritePosition, (err, writtenBytes) => {
             if (err) return this.destroy(err)
@@ -574,29 +555,121 @@ class WriteStream extends EventsEmitter {
 
 
 // ======验证开始======
-const rs1 = new ReadStream(path.resolve(__dirname, './example/beRead.txt'), {
+// const rs1 = new ReadStream(path.resolve(__dirname, './example/beRead.txt'), {
+//     highWaterMark: 2
+// })
+// const ws1 = new WriteStream(path.resolve(__dirname, './example/toWrite4.txt'), {
+//     flags: 'w',
+//     highWaterMark: 4
+// })
+// let canContinue2
+// rs1.on('data', (bufChunk) => {
+//     canContinue2 = ws1.write(bufChunk)
+//     if (!canContinue2) {
+//         console.log('手写-可读可写流配合示例-暂停读取')
+//         rs1.pause()
+//     }
+// })
+// ws1.on('drain', () => {
+//     rs1.resume()
+// })
+// rs1.on('end', () => {
+//     console.log('手写-可读可写流配合示例-读取完毕，关闭写入')
+//     ws1.end()
+// })
+// ======验证结束======
+
+
+
+
+
+
+// ======================4. 管道======================
+
+// 创建可读和可写流
+const rs = fs.createReadStream(path.resolve(__dirname, './example/beRead.txt'), {
     highWaterMark: 2
 })
-const ws1 = new WriteStream(path.resolve(__dirname, './example/toWrite4.txt'), {
+const ws = fs.createWriteStream(path.resolve(__dirname, './example/toWrite3.txt'), {
     flags: 'w',
     highWaterMark: 4
 })
-let canContinue2
-rs1.on('data', (bufChunk) => {
-    canContinue2 = ws1.write(bufChunk)
-    if (!canContinue2) {
-        console.log('手写-可读可写流配合示例-暂停读取')
-        rs1.pause()
+
+// ============4.1 使用方式============
+// 本质上是rs读到的数据通过ws写入文件
+rs.pipe(ws)
+
+
+// ============4.2 原理============
+// 可读流和可写流一起使用即为管道的原理，可以去看可读流的pipe方法
+
+function runPipe(rs, ws) {
+    // 读到数据就开始写入
+    rs.on('data', (bufChunk) => {
+        // 读了文件拿到buffer数据之后就开始写入
+        const canContinue = ws.write(bufChunk)
+
+        // 超出缓冲区上限之后先暂停读取
+        if (!canContinue) {
+            console.log('管道示例-暂停读取')
+            rs.pause()
+        }
+    })
+
+    // 等到所有缓存清空完毕且没有正在落盘的数据就继续读取，然后触发data执行继续写入
+    ws.on('drain', () => {
+        rs.resume()
+    })
+
+    // 等到要读取的文件没有数据了，一定要手动关闭
+    rs.on('end', () => {
+        console.log('管道示例-读取完毕，关闭写入')
+        ws.end()
+    })
+}
+
+runPipe(rs, ws)
+
+
+
+
+
+// ======================5. 流的知识拓展======================
+
+const {Readable, Writable, Transform} = require('stream')
+
+// ============5.1 可读流和可写流============
+// 可读流和可写流其实是继承于stream模块的Readable和Writable两个父类
+
+// 可读流：在new实例的时候，会【不断地】调用父类Readable的read方法，而父类的read方法会调用子类的_read方法
+// 可写流：在new实例的时候，会【不断地】调用父类Writable的write方法，而父类的write方法会调用子类的_write方法
+
+// 因此用户可以自己写一个子类继承Readable或Writable，重写_read方法或_write方法，实现自定义逻辑
+
+class MyReadStream extends Readable {
+    constructor() {
+        super()
+        this.ind = 0
     }
+    _read() {
+        // 手动控制结束，push(null)类似emit('end')
+        if (this.ind === 5) this.push(null)
+
+        // push在父类类似emit('data')
+        this.push(this.ind++ + '')
+    }
+}
+
+const myReadStream = new MyReadStream()
+myReadStream.on('data', (data) => {
+    console.log('myReadStream-data:', data)
 })
-ws1.on('drain', () => {
-    rs1.resume()
+myReadStream.on('end', () => {
+    console.log('myReadStream-end')
 })
-rs1.on('end', () => {
-    console.log('手写-可读可写流配合示例-读取完毕，关闭写入')
-    ws1.end()
-})
-// ======验证结束======
+
+
+
 
 
 

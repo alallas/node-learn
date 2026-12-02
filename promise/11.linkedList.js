@@ -1,4 +1,10 @@
 // ======================链表======================
+
+// 链表和数组的区别
+// 1、链表是非连续的，好操作不好查。数组是连续的，好查不好操作
+// 2、头尾插入/删除的操作：双向链表比数组的消耗小（单向链表也是从头开始找，性能和数组差不多为O(n)）
+
+
 // ============1. 单向链表============
 // （1）新增
 // 找到index - 1的节点，让index-1的节点的next指向新节点，新节点的next指向原本inedx-1的节点的next
@@ -49,6 +55,8 @@ class LinkedList {
         return curNode
     }
 
+    // 对于push的场景：
+    // 【单向链表的性能和数组差不多，都是从头开始找到尾巴，用双向链表（有this.tail指针的）性能更好】
     // index表示这个节点要放在index的索引上，从0开始
     add(element, index = this.length) {
         // 边界条件处理
@@ -65,7 +73,7 @@ class LinkedList {
             // 让前节点的next指向新节点
             prevNode.next = new Node(element, prevNode.next)
         }
-        // 记得最后size++
+        // 记得最后length++
         this.length++
     }
     remove(index) {
@@ -85,7 +93,7 @@ class LinkedList {
             removedNode = prevNode.next
             prevNode.next = prevNode.next.next
         }
-        // 记得最后size--
+        // 记得最后length--
         this.length--
         return removedNode
     }

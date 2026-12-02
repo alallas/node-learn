@@ -10,11 +10,11 @@
 
 // （3）反转链表
 // 方法1：只看两个节点，摸透两个节点规律之后，遍历这个操作
-    // 如何反转两个节点？
-        // 改第一个节点：让第一个的next指向null
-        // 改第二个节点：让第一个的下一个的next指向第一个
-    // 如何遍历？
-    // 从后往前遍历，先深度递归到最底部，然后逐步往前递进处理两个节点
+// 如何反转两个节点？
+// 改第一个节点：让第一个的next指向null
+// 改第二个节点：让第一个的下一个的next指向第一个
+// 如何遍历？
+// 从后往前遍历，先深度递归到最底部，然后逐步往前递进处理两个节点
 
 // 方法2：用两个指针
 // 一个前一个后，用后节点指向前节点
@@ -60,7 +60,7 @@ class LinkedList {
             this.head = new Node(element, nextNode)
         } else {
             // 找到前一个节点
-            const prevNode = findNode(index - 1)
+            const prevNode = this.findNode(index - 1)
             // 让新节点的next指向前节点的下一个
             // 让前节点的next指向新节点
             prevNode.next = new Node(element, prevNode.next)
@@ -71,6 +71,7 @@ class LinkedList {
     remove(index) {
         // 边界条件处理
         if (this.head === null) throw new Error('链表已空，无法再删除')
+        if (index < 0 || index >= this.size) throw new Error('索引不能超出长度，无法删除')
 
         // 返回被删除的节点
         let removedNode = null
@@ -80,7 +81,7 @@ class LinkedList {
             this.head = this.head.next
         } else {
             // 找到前一个节点
-            const prevNode = findNode(index - 1)
+            const prevNode = this.findNode(index - 1)
             removedNode = prevNode.next
             prevNode.next = prevNode.next.next
         }
@@ -99,7 +100,7 @@ class LinkedList {
             const lastNode = dealWithTwoNode(node.next)
 
             // 第一个节点指向null，第二个节点的next指向第一个节点
-            // node是“第一个节点”，因为会遍历到node.next.next为null就停止，node就是第一个节点
+            // node是“第一个节点”，因为会遍历到node.next.next为null就停止，node就是第一个节点即倒数第二个节点
             node.next.next = node // 第二个节点的next指向第一个节点
             node.next = null // 第一个节点指向null
 
@@ -114,7 +115,7 @@ class LinkedList {
     reverse_fromTwoPointer() {
         let fast = this.head
         let slow = null
-        while(fast !== null) {
+        while (fast !== null) {
             // 先保存下一个节点
             const nextFast = fast.next
             // 让后的next指向前
@@ -129,7 +130,10 @@ class LinkedList {
 
     // 移除队列里面的第一个，返回节点的元素值
     shift() {
-        const removedNode = this.remove(0)
-        return removedNode && removedNode.element
+        try {
+            return this.remove(0).element
+        } catch {
+            return undefined
+        }
     }
 }

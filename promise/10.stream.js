@@ -427,6 +427,7 @@ rs.on('end', () => {
 // 缓存队列是否有数据不代表这一轮是否开始或结束，因为把数据从队列拿出来进行落盘是需要一定时间的，此时此刻还有数据正在被使用中
 // 缓冲区cacheZoneLength和是否有chunk正在落盘isWritting都是用于判断数据是否被占用的
 
+const LinkedList = require('./11.linkedList.js')
 class WriteStream extends EventsEmitter {
     constructor(toWriteFilePath, options) {
         super()
@@ -442,7 +443,7 @@ class WriteStream extends EventsEmitter {
         this.toWriteFd = null // 要打开的文件fd
         this.startToWritePosition = this.start // 开始写入文件的索引（指针）
 
-        this.cacheList = [] // 数据缓存队列
+        this.cacheList = new LinkedList() // 数据缓存队列
         this.cacheZoneLength = 0 // 此时此刻未落盘的数据总长度（包含“缓存队列数据的长度”和“正在但未完全写入磁盘数据的长度”）
 
         this.needDrain = false // 缓冲区是否曾经大于等于highWaterMark，即超出上限
@@ -485,7 +486,7 @@ class WriteStream extends EventsEmitter {
             this._write(buffer, _writeCb)
         } else {
             // 有chunk正在落盘的时候写入，就把外部传入的数据放到缓存队列里面
-            this.cacheList.push({ data: buffer, cb: _writeCb })
+            this.cacheList.add({ data: buffer, cb: _writeCb })
         }
 
         // 处理返回值，给当前的缓冲区记录上此时的新数据长度，并对比上限阈值，返回是否继续写入的建议
@@ -573,28 +574,28 @@ class WriteStream extends EventsEmitter {
 
 
 // ======验证开始======
-// const rs1 = new ReadStream(path.resolve(__dirname, './example/beRead.txt'), {
-//     highWaterMark: 2
-// })
-// const ws1 = new WriteStream(path.resolve(__dirname, './example/toWrite4.txt'), {
-//     flags: 'w',
-//     highWaterMark: 4
-// })
-// let canContinue2
-// rs1.on('data', (bufChunk) => {
-//     canContinue2 = ws1.write(bufChunk)
-//     if (!canContinue2) {
-//         console.log('手写-可读可写流配合示例-暂停读取')
-//         rs1.pause()
-//     }
-// })
-// ws1.on('drain', () => {
-//     rs1.resume()
-// })
-// rs1.on('end', () => {
-//     console.log('手写-可读可写流配合示例-读取完毕，关闭写入')
-//     ws1.end()
-// })
+const rs1 = new ReadStream(path.resolve(__dirname, './example/beRead.txt'), {
+    highWaterMark: 2
+})
+const ws1 = new WriteStream(path.resolve(__dirname, './example/toWrite4.txt'), {
+    flags: 'w',
+    highWaterMark: 4
+})
+let canContinue2
+rs1.on('data', (bufChunk) => {
+    canContinue2 = ws1.write(bufChunk)
+    if (!canContinue2) {
+        console.log('手写-可读可写流配合示例-暂停读取')
+        rs1.pause()
+    }
+})
+ws1.on('drain', () => {
+    rs1.resume()
+})
+rs1.on('end', () => {
+    console.log('手写-可读可写流配合示例-读取完毕，关闭写入')
+    ws1.end()
+})
 // ======验证结束======
 
 

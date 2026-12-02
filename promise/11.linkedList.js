@@ -32,10 +32,10 @@ class Node {
 class LinkedList {
     constructor() {
         this.head = null
-        this.size = 0 // 链表的长度 
+        this.length = 0 // 链表的长度 
     }
     findNode(index) {
-        if (index < 0 || index >= this.size) throw new Error('索引不能超出长度')
+        if (index < 0 || index >= this.length) throw new Error('索引不能超出长度')
         if (this.head === null) throw new Error('链表为空')
 
         let curNode = this.head
@@ -50,7 +50,7 @@ class LinkedList {
     }
 
     // index表示这个节点要放在index的索引上，从0开始
-    add(element, index = this.size) {
+    add(element, index = this.length) {
         // 边界条件处理
         if (this.head === null && index !== 0) throw new Error('链表为空, 只允许从头开始添加节点')
 
@@ -66,12 +66,12 @@ class LinkedList {
             prevNode.next = new Node(element, prevNode.next)
         }
         // 记得最后size++
-        this.size++
+        this.length++
     }
     remove(index) {
         // 边界条件处理
         if (this.head === null) throw new Error('链表已空，无法再删除')
-        if (index < 0 || index >= this.size) throw new Error('索引不能超出长度，无法删除')
+        if (index < 0 || index >= this.length) throw new Error('索引不能超出长度，无法删除')
 
         // 返回被删除的节点
         let removedNode = null
@@ -86,7 +86,7 @@ class LinkedList {
             prevNode.next = prevNode.next.next
         }
         // 记得最后size--
-        this.size--
+        this.length--
         return removedNode
     }
 
@@ -130,10 +130,9 @@ class LinkedList {
 
     // 移除队列里面的第一个，返回节点的元素值
     shift() {
-        try {
-            return this.remove(0).element
-        } catch {
-            return undefined
-        }
+        if (this.head === null) return undefined
+        return this.remove(0).element
     }
 }
+
+module.exports = LinkedList

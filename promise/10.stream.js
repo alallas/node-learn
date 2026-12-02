@@ -573,28 +573,28 @@ class WriteStream extends EventsEmitter {
 
 
 // ======验证开始======
-const rs1 = new ReadStream(path.resolve(__dirname, './example/beRead.txt'), {
-    highWaterMark: 2
-})
-const ws1 = new WriteStream(path.resolve(__dirname, './example/toWrite4.txt'), {
-    flags: 'w',
-    highWaterMark: 4
-})
-let canContinue2
-rs1.on('data', (bufChunk) => {
-    canContinue2 = ws1.write(bufChunk)
-    if (!canContinue2) {
-        console.log('手写-可读可写流配合示例-暂停读取')
-        rs1.pause()
-    }
-})
-ws1.on('drain', () => {
-    rs1.resume()
-})
-rs1.on('end', () => {
-    console.log('手写-可读可写流配合示例-读取完毕，关闭写入')
-    ws1.end()
-})
+// const rs1 = new ReadStream(path.resolve(__dirname, './example/beRead.txt'), {
+//     highWaterMark: 2
+// })
+// const ws1 = new WriteStream(path.resolve(__dirname, './example/toWrite4.txt'), {
+//     flags: 'w',
+//     highWaterMark: 4
+// })
+// let canContinue2
+// rs1.on('data', (bufChunk) => {
+//     canContinue2 = ws1.write(bufChunk)
+//     if (!canContinue2) {
+//         console.log('手写-可读可写流配合示例-暂停读取')
+//         rs1.pause()
+//     }
+// })
+// ws1.on('drain', () => {
+//     rs1.resume()
+// })
+// rs1.on('end', () => {
+//     console.log('手写-可读可写流配合示例-读取完毕，关闭写入')
+//     ws1.end()
+// })
 // ======验证结束======
 
 

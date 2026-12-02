@@ -636,30 +636,33 @@ runPipe(rs, ws)
 
 // ======================5. 流的知识拓展======================
 
-const {Readable, Writable, Transform} = require('stream')
+const {Readable, Writable, Duplex, Transform} = require('stream')
 
 // ============5.1 可读流和可写流============
 // 可读流和可写流其实是继承于stream模块的Readable和Writable两个父类
 
-// 可读流：在new实例的时候，会【不断地】调用父类Readable的read方法，而父类的read方法会调用子类的_read方法
-// 可写流：在new实例的时候，会【不断地】调用父类Writable的write方法，而父类的write方法会调用子类的_write方法
+// 可读流：在有消费需求的时候（on('data')的时候，或者缓冲区低于highWaterMark的时候）
+//        会不断调用父类Readable的read方法，而父类的read方法会调用子类的_read方法
+
+// 可写流：用户调用父类Writable的write方法，而父类的write方法负责调度，调度后会调用子类的_write方法
 
 // 因此用户可以自己写一个子类继承Readable或Writable，重写_read方法或_write方法，实现自定义逻辑
 
+
+// （1）可读流
 class MyReadStream extends Readable {
     constructor() {
         super()
         this.ind = 0
     }
     _read() {
-        // 手动控制结束，push(null)类似emit('end')
-        if (this.ind === 5) this.push(null)
+        // 手动控制结束，push(null)会标记没有新数据了，类似emit('end')
+        if (this.ind === 5) return this.push(null)
 
-        // push在父类类似emit('data')
+        // push在父类类似emit('data')，让data回调能够触发
         this.push(this.ind++ + '')
     }
 }
-
 const myReadStream = new MyReadStream()
 myReadStream.on('data', (data) => {
     console.log('myReadStream-data:', data)
@@ -669,6 +672,66 @@ myReadStream.on('end', () => {
 })
 
 
+// （2）可写流
+class MyWriteStream extends Writable {
+    constructor() {
+        super()
+    }
+    _write(chunk) {
+        console.log('手动写的_write打印chunk:', chunk)
+    }
+}
+const myWriteStream = new MyWriteStream()
+myWriteStream.write('111')
+myWriteStream.write('222')
+myWriteStream.write('333')
+myWriteStream.end()
+
+
+// ============5.2 双工流============
+// 同时拥有可读流和可写流的能力
+
+class MyDuplex extends Duplex {
+    constructor() {
+        super()
+    }
+    _write() {
+
+    }
+    _read() {
+
+    }
+}
+
+
+// ============5.3 转化流============
+// 类似于流的中间件，在流的过程中对数据进行【压缩或转码】
+
+// （1）普通写法
+process.stdin.on('data', (data) => {
+    console.log('读取到stdin的数据，想要做一些处理之后stdout')
+    data = data.toString().toUpperCase()
+    process.stdout.write(data)
+})
+
+
+// （2）转化流写法
+class MyTransform extends Transform {
+    constructor() {
+        super()
+    }
+    _transform(chunk, encoding, cb) {
+        // 中间做自己的逻辑
+        chunk = chunk.toString().toUpperCase()
+        // 类似于emit('data')
+        this.push(chunk)
+        cb()
+    }
+}
+
+const myTransform = new MyTransform()
+// 先把myTransform加入管道，然后绑定好ws流
+process.stdin.pipe(myTransform).pipe(process.stdout)
 
 
 

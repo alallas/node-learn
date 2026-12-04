@@ -61,7 +61,7 @@ process.nextTick(() => {
 // ============2.1 path模块============
 const path = require('path')
 
-// 拼绝对路径
+// （1）拼绝对路径
 // 没有__dirname，就按照【当前调用node文件的根目录】+ 【拼接的参数】返回，是会变的
 const a1 = path.resolve('a', 'b', 'c')
 // 有__dirname，就按照【__dirname】+ 【拼接的参数】返回，固定不变
@@ -72,30 +72,37 @@ console.log('resolve没有__dirname: ', a1) // d:\Repos\node-learn\a\b\c
 console.log('resolve有__dirname: ', a2) // d:\Repos\node-learn\promise\a\b\c
 console.log('resolve两个破碎路径: ', a3) // d:\a\c\d.js
 
-// 根据两个路径拆出相对路径：如果你现在站在 from 这个位置，要怎么走才能到达 to
+// 【注意：】
+// 一旦遇到绝对路径片段，它左边的所有参数全部作废。比如：
+// resolve(__dirname, 'example', '/a') 里，'/a' 是绝对路径，__dirname 和 'example' 直接被丢弃，结果变成盘符根目录下的 D:\a
+// 斜杠开头的路径在 Node 的 path 语义里是绝对路径
+
+
+// （2）根据两个路径拆出相对路径：如果你现在站在 from 这个位置，要怎么走才能到达 to
 // 两个参数都会被 path.resolve() 处理——如果传相对路径，会基于当前工作目录（process.cwd()）解析成绝对路径再计算
 const a7 = path.relative('/data/orandea/test/aaa', '/data/orandea/impl/bbb')
 console.log('relative: ', a7) // ..\..\impl\bbb
 
-// 纯粹拼路径，不会产生绝对路径
+// （3）纯粹拼路径，不会产生绝对路径
 const a4 = path.join(__dirname, 'a', 'b', 'c')
 const a5 = path.join('a', 'b', 'c')
 console.log('join有__dirname: ', a4) // d:\Repos\node-learn\promise\a\b\c
 console.log('join没有__dirname: ', a5) // a\b\c
 
-// 获取父路径（当前入参这个路径的目录的路径）
+// （4）获取父路径（当前入参这个路径的目录的路径）
 const a6 = path.dirname('a/b/c')
 console.log('dirname: ', a6) // a/b
 
-// 获取扩展名
+// （5）获取扩展名
 const a8 = path.extname('/c/d.min.js')
 console.log('extname: ', a8)
 
-// 获取文件名，第二个参数是自定义的扩展名（没有输入就按照path.extname的来）
+// （6）获取文件名，第二个参数是自定义的扩展名（没有输入就按照path.extname的来）
 const a9 = path.basename('/c/d.min.js', 's')
 const a10 = path.basename('/c/d.min.js')
 console.log('basename有自带扩展名: ', a9)
 console.log('basename没有自带扩展名: ', a10)
+
 
 
 

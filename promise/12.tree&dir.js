@@ -263,7 +263,7 @@ function makeDir_cb(filePath, cb) {
     singleMakeDir()
 }
 
-makeDir_cb('a/b/c/d', (err) => {
+makeDir_cb('f/b/c/d', (err) => {
     if (err) return console.log('回调函数的形式递归创建文件夹-失败')
     console.log('回调函数的形式递归创建文件夹-成功')
 })
@@ -304,7 +304,7 @@ makeDir_sync('e/b/c/d').then(() => {
 
 // ============2.2 删除深层目录或文件============
 
-// （1）回调函数的形式
+// （1）串行-回调函数的形式
 
 // 纵向上递归执行deleteDir（父子层面）：
 // 【判断文件是否存在->判断是文件夹/文件->分别处理文件夹和文件】，利用cb来通知上层我已经执行完本元素，开始执行上层的下一个元素
@@ -325,7 +325,9 @@ function deleteDir(dirPath, cb) {
                 const dirsPathList = dirs.map(i => path.join(dirPath, i))
                 let ind = 0
                 // 【横向的兄弟层面的调度器】
-                function handleBro() {
+                function handleBro(err) {
+                    if (err) return cb(err)
+
                     // 当一个文件夹为空,意味着可以直接删除此文件夹，删除完之后继续执行上层的handleBro（处理上层数组的下一个元素）
                     // 当最后一个文件夹删除完毕，此时的cb就是外层用户写的cb
                     if (ind === dirsPathList.length) return fs.rmdir(dirPath, cb)
@@ -341,8 +343,120 @@ function deleteDir(dirPath, cb) {
     })
 }
 
-deleteDir(path.join(__dirname, 'example', 'e'), () => {
-    console.log('串行-回调写法的删除深层文件-成功')
+// deleteDir(path.join(__dirname, 'example', 'e'), (err) => {
+//     if (err) return console.log('串行-回调写法的删除深层文件-失败', err)
+//     console.log('串行-回调写法的删除深层文件-成功')
+// })
+
+
+
+// （2）并行-回调函数的形式
+function deleteDir_all(dirPath, cb) {
+    fs.stat(dirPath, (err, state) => {
+        if (err) return cb(err)
+
+        if (state.isDirectory()) {
+            // 如果是文件夹
+            fs.readdir(dirPath, (err, dirs) => {
+                if (err) return cb(err)
+
+                const dirsPathList = dirs.map(i => path.join(dirPath, i))
+                // 如果一个文件夹本身就是空的，直接删除
+                if (dirsPathList.length === 0) return fs.rmdir(dirPath, cb)
+
+                let ind = 0
+                // 是否结束（一个失败就算失败）
+                let finished = false
+
+                // 兄弟层面的调度器，类似于promise.all，有任务完成就计数器+1
+                const scheduler = (err) => {
+                    // 如果本层已经结束了，直接return
+                    if (finished) return
+                    // 有一个错误就整体结束了
+                    if (err) {
+                        finished = true;
+                        return cb(err)
+                    }
+                    // 完成之后先计数，然后判断是否全部完成
+                    ind++
+                    if (ind >= dirsPathList.length) {
+                        finished = true;
+                        // 全部完成之后，直接删除本文件夹，删除完成之后通知上层
+                        return fs.rmdir(dirPath, cb)
+                    }
+                }
+
+                // 并行执行这一层所有子元素的异步任务，每完成一个就执行cb也即是scheduler，给计数器+1
+                for (let i = 0; i < dirsPathList.length; i++) {
+                    deleteDir_all(dirsPathList[i], scheduler)
+                }
+            })
+        } else {
+            // 如果是文件，直接删除
+            fs.unlink(dirPath, cb)
+        }
+    })
+}
+
+// deleteDir_all(path.join(__dirname, 'example', 'a'), (err) => {
+//     if (err) return console.log('并行-回调写法的删除深层文件-失败', err)
+//     console.log('并行-回调写法的删除深层文件-成功')
+// })
+
+
+
+// （3）串行-async/await的形式
+async function deleteDir_await(dirPath) {
+    const state = await fs_sync.stat(dirPath)
+    if (state.isDirectory()) {
+        const dirs = await fs_sync.readdir(dirPath)
+        const dirsPathList = dirs.map(i => path.join(dirPath, i))
+        // 如果是空文件夹就直接删除，删除完之后直接退出
+        // 【这一行不写也行，因为如果没有子元素，for循环不执行，直接到下方的rmdir(dirPath)】
+        if (dirsPathList.length === 0) {
+            await fs_sync.rmdir(dirPath)
+            return
+        }
+        // 串行删除子元素
+        for (const dirsPath of dirsPathList) {
+            await deleteDir_await(dirsPath)
+        }
+        // 所有子元素删除完毕就删除自己本身
+        await fs_sync.rmdir(dirPath)
+    } else {
+        // 如果是文件就直接删除
+        await fs_sync.unlink(dirPath)
+    }
+}
+
+deleteDir_await(path.join(__dirname, 'example', 't7')).then(() => {
+    console.log('串行-async/await的形式的删除深层文件-成功')
+}).catch((err) => {
+    console.log('串行-async/await的形式的删除深层文件-失败', err)
+})
+
+
+// （4）并行-async/await的形式
+async function deleteDir_all_await(dirPath) {
+    const state = await fs_sync.stat(dirPath)
+    if (state.isDirectory()) {
+        const dirs = await fs_sync.readdir(dirPath)
+        const dirsDirTaskList = dirs.map(i => deleteDir_all_await(path.join(dirPath, i)))
+        // 等待本层所有子任务完毕
+        await Promise.all(dirsDirTaskList)
+        // 然后删除自己
+        await fs_sync.rmdir(dirPath)
+    } else {
+        // 如果是文件立刻删除
+        await fs_sync.unlink(dirPath)
+    }
+}
+
+
+deleteDir_all_await(path.join(__dirname, 'example', 'f')).then(() => {
+    console.log('并行-async/await的形式的删除深层文件-成功')
+}).catch((err) => {
+    console.log('并行-async/await的形式的删除深层文件-失败', err)
 })
 
 
@@ -364,7 +478,7 @@ function scheduler() {
     if ('到达末尾了') return '结束处理' // 任务结束之后，做收尾逻辑
     task(ind++, scheduler) // 异步任务结束之后，调用cb(即scheduler)告诉调度器我干完了，调度器继续调度干下一个任务
 }
-scheduler
+scheduler()
 
 
 // 并行：多个任务一起执行，每个任务完成之后，计时器加一
@@ -393,7 +507,10 @@ function task(node, cb) {
     const scheduler = () => {
         // 这一层的所有兄弟节点做完了，执行回调告诉树结构的上一层做完了，继续执行上一层的下一个元素
         // 当最后一个元素处理完毕，此时的cb就是外层用户写的cb
-        if (ind >= childList.length) return {console.log('在这里执行就是处理完子元素再处理父元素'); cb()}
+        if (ind >= childList.length) {
+            console.log('在这里执行就是处理完子元素再处理父元素');
+            return cb()
+        }
         // 【子元素层面】的递归器，子元素同样执行异步任务，做完之后执行cb即scheduler告诉【兄弟层面】的调度器，要调度下一个兄弟元素了
         task(childList[ind++], scheduler)
     }

@@ -263,7 +263,7 @@ function makeDir_cb(filePath, cb) {
     singleMakeDir()
 }
 
-makeDir_cb('f/b/c/d', (err) => {
+makeDir_cb('i/b/c/d', (err) => {
     if (err) return console.log('回调函数的形式递归创建文件夹-失败')
     console.log('回调函数的形式递归创建文件夹-成功')
 })
@@ -306,9 +306,9 @@ makeDir_sync('e/b/c/d').then(() => {
 
 // （1）串行-回调函数的形式
 
-// 纵向上递归执行deleteDir（父子层面）：
+// 父子层面：纵向上递归执行deleteDir：
 // 【判断文件是否存在->判断是文件夹/文件->分别处理文件夹和文件】，利用cb来通知上层我已经执行完本元素，开始执行上层的下一个元素
-// 横向上递归执行handleSingleLevelDir（兄弟层面）：
+// 兄弟层面：横向上递归执行handleSingleLevelDir：
 // 【当一个兄弟元素处理完，会执行cb通知调度器，调度器调度下一个兄弟元素继续执行】
 
 function deleteDir(dirPath, cb) {
@@ -351,6 +351,10 @@ function deleteDir(dirPath, cb) {
 
 
 // （2）并行-回调函数的形式
+
+// 父子层：树的深入还是用递归，空文件夹和文件则直接删除
+// 兄弟层：用for循环一下开启很多异步任务，每个异步任务做完之后执行cb，cb用于计数器+1，达到目标就可以删除文件夹本身
+
 function deleteDir_all(dirPath, cb) {
     fs.stat(dirPath, (err, state) => {
         if (err) return cb(err)
@@ -453,11 +457,66 @@ async function deleteDir_all_await(dirPath) {
 }
 
 
-deleteDir_all_await(path.join(__dirname, 'example', 'f')).then(() => {
-    console.log('并行-async/await的形式的删除深层文件-成功')
+// deleteDir_all_await(path.join(__dirname, 'example', 'f')).then(() => {
+//     console.log('并行-async/await的形式的删除深层文件-成功')
+// }).catch((err) => {
+//     console.log('并行-async/await的形式的删除深层文件-失败', err)
+// })
+
+
+
+// （5）串行-广度遍历（层序遍历）
+
+// 层序遍历让所有的儿子在父亲后面，如果我们拿到完整层序遍历后的数组，从数组后面开始一个个删除就可以
+
+async function deleteDir_level_await(dirPath) {
+    // 定一个数组用来收集层序的文件，isDir默认为true
+    let levelArr = [{path: dirPath, isDir: true}]
+    // 定一个层序遍历的指针
+    let indForLevel = 0
+
+    // 层序收集文件
+    while (indForLevel < levelArr.length) {
+        const curFile = levelArr[indForLevel++]
+        const state = await fs_sync.stat(curFile.path)
+
+        // 如果是一个文件夹，就把子元素放入数组的后面，后续指针会往后继续处理这些子元素
+        if (state.isDirectory()) {
+            // 先更新下属性
+            curFile.isDir = true
+            // 然后开始读取子元素，逐一加入数组
+            const dirs = await fs_sync.readdir(curFile.path)
+            const dirsPathList = dirs.map(i => ({path: path.join(curFile.path, i), isDir: true}))
+            levelArr.push(...dirsPathList)
+        } else {
+            // 如果是一个文件，啥也不用做，只需要更新属性就行。
+            // 因为这个文件的path已经在数组里面了
+            curFile.isDir = false
+        }
+    }
+
+    // 此时已经收集好所有的path，从后面往前面删除就行
+    // 定一个删除的指针
+    let indForDelete = levelArr.length - 1
+    while(indForDelete >= 0) {
+        const file = levelArr[indForDelete--]
+        if (file.isDir) {
+            await fs_sync.rmdir(file.path)
+        } else {
+            await fs_sync.unlink(file.path)
+        }
+    }
+}
+
+deleteDir_level_await(path.join(__dirname, 'example', 'f')).then(() => {
+    console.log('串行-广度遍历的删除深层文件-成功')
 }).catch((err) => {
-    console.log('并行-async/await的形式的删除深层文件-失败', err)
+    console.log('串行-广度遍历的删除深层文件-失败', err)
 })
+
+
+
+
 
 
 /*

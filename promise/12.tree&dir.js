@@ -212,6 +212,13 @@ console.dir(tree, { depth: 10000 })
 
 
 // ======================2. 目录操作======================
+// 获取文件的属性：fs.stat
+// 判断文件是否文件夹：state.isDirectory
+// 新建文件夹：fs.mkdir
+// 删除文件夹：fs.rmdir
+// 获取文件夹下所有文件：fs.readdir
+// 删除文件：fs.unlink
+
 
 // ============2.1 创造深层目录============
 const fs = require('fs')

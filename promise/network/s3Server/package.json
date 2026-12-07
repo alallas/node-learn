@@ -1,0 +1,19 @@
+{
+  "name": "s3server",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "bin": {
+    "s3": "./bin/index.js"
+  },
+  "scripts": {
+    "dev": "nodemon ./bin/index.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "nodemon": "^3.1.14"
+  }
+}

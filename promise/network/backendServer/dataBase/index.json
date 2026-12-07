@@ -26,7 +26,7 @@
         "name": "文件1.txt",
         "parentId": "uuid-1",
         "isDir": false,
-        "s3Key": "111111111",
+        "s3Key": "123",
         "mimeType": "text/plain",
         "size": 1024,
         "createdAt": "2024-06-01T10:00:00Z",

@@ -14,6 +14,7 @@
   "license": "ISC",
   "type": "commonjs",
   "devDependencies": {
+    "ejs": "^7.0.2",
     "nodemon": "^3.1.14"
   }
 }

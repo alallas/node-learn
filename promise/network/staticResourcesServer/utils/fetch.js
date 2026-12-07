@@ -1,5 +1,5 @@
 const http = require('http')
-const CONTENT_TYPE = require('./contentType.js')
+const {CONTENT_TYPE_STRATEGY} = require('./contentTypeStrategy.js')
 
 // 固定返回的数据格式是：{code: xxx, data: {}/[], error: xxx}
 function fetchFactory(method, contentType, serialization, deserialization) {
@@ -86,9 +86,9 @@ function fetchFactory(method, contentType, serialization, deserialization) {
 
 const fetchJson = fetchFactory(
     'POST',
-    CONTENT_TYPE['json'],
-    (payload) => JSON.stringify(payload),
-    (data) => JSON.parse(data)
+    CONTENT_TYPE_STRATEGY['json'].contentType,
+    CONTENT_TYPE_STRATEGY['json'].serialization,
+    CONTENT_TYPE_STRATEGY['json'].deserialization
 )
 
 

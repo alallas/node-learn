@@ -1,6 +1,8 @@
 const http = require('http')
 const { sendErrorToClient } = require('./netUtil.js')
 
+// 502表示做代理请求时，响应无效
+
 
 // 把【对resToSentClient的断开和错误处理】封装起来，不要让外部“记得”调用
 // 错误的完整生命周期被关进模块内部，调用方只需要一种处理方式
@@ -20,14 +22,15 @@ function forwardStream(urlStr, reqFromClient, resToSentClient) {
                 // A：流默认是暂停的（如果没有data监听流默认就是暂停的），resume相当于启动读流（重新调用read方法），这里resume是为了让数据快速流失，从而触发end，从而释放掉这个连接
                 resFromServer.resume()
                 // 【！】断开和客户端的连接，试图告诉客户端出什么问题
-                sendErrorToClient(resToSentClient)
-                return reject(new Error('server返回的code不是200'))
+                const errMsg = 'server返回的code不是200'
+                sendErrorToClient(resToSentClient, errMsg, 502)
+                return reject(new Error(errMsg))
             }
 
             // 0、s3返回数据出错时，我要告诉客户端，断开和客户端的连接：
             resFromServer.on('error', (err) => {
                 // 【！】断开和客户端的连接，试图告诉客户端出什么问题
-                sendErrorToClient(resToSentClient, err.message)
+                sendErrorToClient(resToSentClient, err.message, 502)
                 reject(err)
             })
 
@@ -42,7 +45,7 @@ function forwardStream(urlStr, reqFromClient, resToSentClient) {
         // 1、我向s3请求出错时，我要告诉客户端，断开和客户端的连接：
         reqISentToServer.on('error', (err) => {
             // 【！】断开和客户端的连接，试图告诉客户端出什么问题
-            sendErrorToClient(resToSentClient, err.message)
+            sendErrorToClient(resToSentClient, err.message, 502)
             reject(err)
         })
         // 2、客户端突然中断时，我要告诉s3，断开和s3的连接
@@ -51,8 +54,9 @@ function forwardStream(urlStr, reqFromClient, resToSentClient) {
             // 断开和s3的连接
             reqISentToServer.destroy()
             // 【！】断开和客户端的连接，试图告诉客户端出什么问题
-            sendErrorToClient(resToSentClient)
-            reject(new Error('客户端主动关闭请求'))
+            const errMsg = '客户端主动关闭请求'
+            sendErrorToClient(resToSentClient, errMsg, 502)
+            reject(new Error(errMsg))
         })
 
         // 处理超时

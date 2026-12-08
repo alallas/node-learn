@@ -1,5 +1,7 @@
 const http = require('http')
 const ejs = require('ejs')
+const mime = require('mime')
+const zlib = require('zlib')
 const { fetchJson } = require('./utils/fetch.js')
 const { errorHtml, templateHtml } = require('./utils/templateHtml.js')
 const { sendErrorToClient, sendDataToClient } = require('./utils/netUtil.js')
@@ -14,51 +16,179 @@ class staticResourcesServer {
         this.port = options.port
     }
 
+    // （1）返回出错的html
+    async handleErrorHtml(resToSentClient) {
+        const errorContent = await ejs.render(errorHtml)
+        sendDataToClient(resToSentClient, errorContent, CONTENT_TYPE_STRATEGY['html'])
+    }
+
+    // （2）返回文件列表的html
+    async handleDirectoryHtml(resToSentClient, data) {
+        // 先构造好模板需要的数据：
+        const templateData = {
+            dirs: data.children.map((file) => ({
+                url: `http://localhost:3000?id=${file.id}`,
+                name: file.name,
+                target: file.isDir ? '_top' : iframeName
+            })),
+            iframeName
+        }
+        // 返回模板
+        const templateContent = await ejs.render(templateHtml, templateData)
+        sendDataToClient(resToSentClient, templateContent, CONTENT_TYPE_STRATEGY['html'])
+    }
+
+    // （3）返回文件
+    handleFileStream(reqFromClient, resToSentClient, fileData) {
+        // 是老文件，直接走缓存
+        if (this.shouldCache(reqFromClient, fileData)) {
+            return this.send304(resToSentClient)
+        }
+        // 是新文件，设置缓存头
+        this.setCacheHeaders(resToSentClient, fileData)
+
+        // 判断是否需要压缩
+        let compressStream
+        const compressEncoding = this.shouldCompress(reqFromClient, fileData.mimeType)
+        if (compressEncoding) {
+            compressStream = this.createCompressStream(compressEncoding)
+        }
+
+        // 发送文件流
+        this.sendFileStream(reqFromClient, resToSentClient, fileData, compressStream, compressEncoding)
+    }
+
+    // 发送文件流
+    async sendFileStream(reqFromClient, resToSentClient, fileData, compressStream, compressEncoding) {
+        try {
+            // 得到一个可读流
+            const resFromS3 = await forwardStream(`http://localhost:3002/getFile?key=${encodeURIComponent(fileData.s3Key)}`, reqFromClient, resToSentClient)
+            if (resFromS3) {
+                // 1、设置请求头
+                resToSentClient.setHeader('Content-Type', fileData.mimeType)
+                // Q：Vary响应头是干嘛的？
+                // A：告诉缓存"除了看网址，还要看哪个条件来区分版本"，
+                //    场景出现在：支持gzip的浏览器拿到数据，会缓存起来。后续不支持gzip的浏览器去缓存拿数据还是这份压缩后的版本，不对！
+                resToSentClient.setHeader('Vary', 'Accept-Encoding')
+
+                // 2、读取s3的数据，把数据喂给客户端（可写流）
+                if (compressStream && compressEncoding) {
+                    // 支持压缩的需要把压缩流放入中间
+                    resToSentClient.setHeader('Content-Encoding', compressEncoding)
+                    resFromS3.pipe(compressStream).pipe(resToSentClient)
+                } else {
+                    resFromS3.pipe(resToSentClient)
+                }
+            }
+        } catch (err) {
+            console.log('向s3转发流失败：', err)
+        }
+    }
+
+    // 判断是否需要缓存文件
+    shouldCache(reqFromClient, fileData) {
+        const newETag = fileData.hash
+        const newModified = fileData.updatedAt
+
+        const lastETag = reqFromClient.headers['if-none-match']
+        const lastModified = reqFromClient.headers['if-modified-since']
+
+        // 首先判断时间，一般而言修改过的文件就是有变化的，不能缓存
+        if (newModified !== lastModified) {
+            return false
+        }
+        // 普遍的哈希不是针对全文件做的，可能会不准，作为第二判断条件
+        if (newETag !== lastETag) {
+            return false
+        }
+        return true
+    }
+
+    // 走缓存路线
+    send304(resToSentClient) {
+        // 数据没变化，直接缓存
+        resToSentClient.statusCode = 304
+        resToSentClient.end()
+    }
+
+    // 设置缓存头
+    setCacheHeaders(resToSentClient, fileData) {
+        try {
+            // （0）注意
+            // 一个域名对应一个缓存区
+
+            // （1）强制缓存
+            // max-age=10：表示10秒内不向服务器发起请求，10后才可以向服务器发起请求
+            // no-cache：表示不要去缓存拿数据，每次都向服务器发起请求，但是每次请求回来的数据会存在浏览器缓存内（浏览器会判断是把数据存在内存还是磁盘）
+            // no-store：表示不要去缓存拿数据，每次都向服务器发起请求，每次请求回来的数据不会存在浏览器缓存内
+            resToSentClient.setHeader('Cache-Control', 'max-age=10') // 相对时间
+            resToSentClient.setHeader('Expires', new Date(Date.now() + 10 * 1000).toGMTString()) // 绝对时间（HTTP/1.0的产物，新浏览器不用）
+
+            // （2）协商缓存
+            // 服务器给浏览器返回的响应头带上【最后修改时间】和【文件哈希】
+            // 每次浏览器向服务器请求，都会带上两个请求头，描述上一次拿到的时间和哈希值
+            // 服务器会将实际信息和请求头信息做对比：
+            //      如果不一致，就返回新的文件给浏览器且更新响应头，
+            //      如果一致，直接返回304，浏览器会去自己的缓存区找文件
+
+            // 每次数据有新变化都会重新发送两个响应头
+            resToSentClient.setHeader('ETag', fileData.hash)
+            resToSentClient.setHeader('Last-Modified', fileData.updatedAt)
+
+            // （3）协商缓存可以和强制缓存一起使用。以此为例：
+            // 在10s内，浏览器会直接从缓存内拿数据，
+            // 10s后，浏览器向服务器发起请求，服务器对两个响应头做判断，要么返回新的文件，要么返回304让浏览器继续从缓存里面拿数据
+            // 接着进入下一个10s的强制缓存周期
+        } catch (err) {
+            console.log('静态资源服务器在设置缓存的过程中报错：', err)
+        }
+    }
+
+    // 判断是否需要压缩
+    shouldCompress(reqFromClient, mimeType) {
+        if (['zip', 'jpg'].some(i => mime.getExtension(mimeType).includes(i))) return false
+        const acceptEncoding = reqFromClient.headers['accept-encoding']
+        if (!acceptEncoding) return false
+        if (acceptEncoding.includes('gzip')) {
+            return 'gzip'
+        } else if (acceptEncoding.includes('deflate')) {
+            return 'deflate'
+        }
+        return false
+    }
+
+    // 创建压缩流
+    createCompressStream(encoding) {
+        switch (encoding) {
+            case 'gzip':
+                return zlib.createGzip()
+            case 'deflate':
+                return zlib.createDeflate()
+        }
+    }
+
     // 请求到来时执行的回调函数如下
     async handleRequest(reqFromClient, resToSentClient) {
         // 解析请求路径
         const url = new URL(reqFromClient.url, `http://${reqFromClient.headers.host}`)
         const idInUrl = url.searchParams.get('id')
-        console.log('reqFromClient.url===:', reqFromClient.url)
 
         // 向后端服务器请求文件信息-》如果是文件夹就直接返回html渲染/如果是文件就向s3服务器发起请求
-        // 这个请求约定的出参的格式是, {code: xx, data: {id, name, s3Key, mimeType, isDir, children:[{id, name, isDir}]}, error: null}
+        // 这个请求约定的出参的格式是, {code: xx, data: {id, name, s3Key, mimeType, hash, updatedAt, isDir, children:[{id, name, isDir}]}, error: null}
         try {
             const { code, data } = await fetchJson('http://localhost:3001/getFileInfo', { id: idInUrl })
             if (code !== 200) {
                 // （1）如果出错了，返回出错的html
-                const errorContent = await ejs.render(errorHtml)
-                sendDataToClient(resToSentClient, errorContent, CONTENT_TYPE_STRATEGY['html'])
+                this.handleErrorHtml(resToSentClient)
 
             } else if (data && (data.isDir || data.children)) {
                 // （2）如果是文件夹，直接用列表数据渲染html
-                // 先构造好模板需要的数据：
-                const templateData = {
-                    dirs: data.children.map((file) => ({
-                        url: `http://localhost:3000?id=${file.id}`,
-                        name: file.name,
-                        target: file.isDir ? '_top' : iframeName
-                    })),
-                    iframeName
-                }
-                // 返回模板
-                const templateContent = await ejs.render(templateHtml, templateData)
-                sendDataToClient(resToSentClient, templateContent, CONTENT_TYPE_STRATEGY['html'])
+                this.handleDirectoryHtml(resToSentClient, data)
 
             } else if (data && !data.isDir && data.s3Key) {
                 // （3）如果是文件，再次向s3请求文件二进制
-                try {
-                    // 得到一个可读流
-                    const resFromS3 = await forwardStream(`http://localhost:3002/getFile?key=${encodeURIComponent(data.s3Key)}`, reqFromClient, resToSentClient)
-                    if (resFromS3) {
-                        // 设置请求头
-                        resToSentClient.setHeader('Content-Type', data.mimeType)
-                        // 读取s3的数据，把数据喂给客户端（可写流）
-                        resFromS3.pipe(resToSentClient)
-                    }
-                } catch (err) {
-                    console.log('向s3转发流失败：', err)
-                }
+                this.handleFileStream(reqFromClient, resToSentClient, data)
+
             }
         } catch (err) {
             console.log('静态服务器报错：', err)

@@ -5,10 +5,14 @@ const CONTENT_TYPE_STRATEGY = {
         deserialization: (data) => JSON.parse(data)
     },
     'text': {
-        contentType: 'text/plain'
+        contentType: 'text/plain;charset=utf-8',
+        serialization: (payload) => payload,
+        deserialization: (data) => data
     },
     'html': {
-        contentType: 'text/html;charset=utf-8'
+        contentType: 'text/html;charset=utf-8',
+        serialization: (payload) => payload,
+        deserialization: (data) => data
     }
 }
 

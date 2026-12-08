@@ -2,26 +2,14 @@ const http = require('http')
 const path = require('path')
 const fs = require('fs')
 const fs_sync = require('fs').promises
-const META_DATA = require('./meta.js')
-const { CONTENT_TYPE_STRATEGY } = require('./utils/contentTypeStrategy.js')
+const mataData = require('./dataBase/meta.json')
+const { sendErrorToClient, sendDataToClient } = require('./utils/netUtil.js')
 
 
 class S3Server {
     constructor(options) {
         this.port = options.port
         this.fileStorageList = null
-    }
-
-    sendDataToClient(resToSentClient, payload, typeStrategy) {
-        if (!typeStrategy) {
-            const data = CONTENT_TYPE_STRATEGY['json'].serialization(payload)
-            resToSentClient.setHeader('Content-Type', CONTENT_TYPE_STRATEGY['json'].contentType)
-            resToSentClient.end(data)
-            return
-        }
-        const data = typeStrategy.serialization(payload)
-        resToSentClient.setHeader('Content-Type', typeStrategy.contentType)
-        resToSentClient.end(data)
     }
 
     async findFilePathByKey(key) {
@@ -37,30 +25,26 @@ class S3Server {
         }
     }
 
-    sendErrorToClient(resToSentClient) {
-        resToSentClient.statusCode = 404
-        resToSentClient.end('没找到文件')
-    }
-
-    handleRequest(reqFromClient, resToSentClient) {
+    async handleRequest(reqFromClient, resToSentClient) {
         const url = new URL(reqFromClient.url, `http://${reqFromClient.headers.host}`)
         const key = url.searchParams.get('key')
         if (key) {
             if (url.pathname === '/getFile') {
-                const filePath = this.findFilePathByKey(key)
+                const filePath = await this.findFilePathByKey(key)
                 fs.createReadStream(filePath).pipe(resToSentClient)
 
             } else if (url.pathname === '/getMetaDataByKey') {
-                const metaData = META_DATA[key]
-                this.sendDataToClient(resToSentClient, metaData)
+                const meta = mataData[key]
+                sendDataToClient(resToSentClient, meta)
 
             } else if (url.pathname === '/uploads') {
                 const toWritePath = path.join(__dirname, `/fileStorage/${key}`)
                 const ws = fs.createWriteStream(toWritePath)
                 reqFromClient.pipe(ws)
+                // 上传过程中，记录mtime，和hash，和size
             }
         } else {
-            this.sendErrorToClient(resToSentClient)
+            sendErrorToClient(resToSentClient, '请求路径缺少key参数')
         }
     }
 

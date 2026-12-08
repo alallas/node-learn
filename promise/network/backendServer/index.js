@@ -1,6 +1,7 @@
 const http = require('http')
 const Data = require('./findData.js')
-const { CONTENT_TYPE_STRATEGY_DE, CONTENT_TYPE_STRATEGY } = require('./utils/contentTypeStrategy.js')
+const { findContentTypeStrategy, sendErrorToClient, sendDataToClient } = require('./utils/netUtil.js')
+const parseRequestParam = require('./utils/parseRequestParam.js')
 
 class backendServer {
     constructor(options) {
@@ -8,77 +9,69 @@ class backendServer {
         this.data = new Data()
     }
 
-    findContentTypeStrategy(headers) {
-        const contentTypeOfParam = headers['content-type']
-        return CONTENT_TYPE_STRATEGY_DE[contentTypeOfParam]
-    }
-
-    sendDataToClient(resToSentClient, payload, typeStrategy) {
-        if (!typeStrategy) {
-            const data = CONTENT_TYPE_STRATEGY['json'].serialization(payload)
-            resToSentClient.setHeader('Content-Type', CONTENT_TYPE_STRATEGY['json'].contentType)
-            resToSentClient.end(data)
-            return
+    formatPayload(file, children) {
+        return {
+            id: file ? file.id : null,
+            name: file ? file.name : null,
+            s3Key: file ? file.s3Key : null,
+            mimeType: file ? file.mimeType : null,
+            hash: file ? file.hash : null,
+            updatedAt: file ? file.updatedAt : null,
+            isDir: file ? file.isDir : null,
+            children: children ? children.map(i => ({id: i.id, name: i.name, isDir: i.isDir})) : null
         }
-        const data = typeStrategy.serialization(payload)
-        resToSentClient.setHeader('Content-Type', typeStrategy.contentType)
-        resToSentClient.end(data)
     }
 
-    sentErrorToClient(resToSentClient) {
-        resToSentClient.statusCode = 404
-        resToSentClient.end('没有找到')
-    }
+    async handleGetFileInfo(reqParam, resToSentClient, typeStrategy) {
+        try {
+            const id = reqParam.id
 
-    handleRequest(reqFromClient, resToSentClient) {
-        const url = new URL(reqFromClient.url, `http://${reqFromClient.headers.host}`)
-        console.log('后端服务器--', url)
-        if (url.pathname === '/getFileInfo') {
-            console.log('=====!!=====')
-            const chunkList = []
-            reqFromClient.on('data', (buf) => { chunkList.push(buf) })
-            reqFromClient.on('end', async () => {
-                try {
-                    const typeStrategy = this.findContentTypeStrategy(reqFromClient.headers)
-                    const id = typeStrategy.deserialization(Buffer.concat(chunkList).toString()).id
-                    console.log('后端服务（（（（器=====', typeStrategy, id)
-
-                    // 如果有id就找到文件或文件夹子元素返回
-                    // {code: xx, data: {id, name, s3Key, mimeType, isDir, children:[{id, name, isDir}]}, error: null}
-                    if (id !== null && id !== undefined) {
-                        // 用id找到文件findFileById之后, 看文件的属性的isDir, 是文件就直接构造数据返回, 不是文件就继续调用findChildrenById
-                        const targetFile = await this.data.findFileById(id)
-                        if (!targetFile) {
-                            return this.sentErrorToClient(resToSentClient)
-                        }
-                        // 如果是文件，就返回{id, name, s3Key, mimeType, isDir, children:null}
-                        if (!targetFile.isDir) {
-                            return this.sendDataToClient(resToSentClient, { id: targetFile.id, name: targetFile.name, s3Key: targetFile.s3Key, mimeType: targetFile.mimeType, isDir: targetFile.isDir, children: null }, typeStrategy)
-                        }
-                        // 如果是文件夹，就返回{id, name, s3Key, mimeType, isDir, children:[{id, name, isDir}]}
-                        const children = await this.data.findChildrenById(id)
-                        if (!children) {
-                            return this.sentErrorToClient(resToSentClient)
-                        }
-                        this.sendDataToClient(resToSentClient, { id: targetFile.id, name: targetFile.name, s3Key: targetFile.s3Key, mimeType: targetFile.mimeType, isDir: targetFile.isDir, children: children.map(i => ({ id: i.id, name: i.name, isDir: i.isDir })) }, typeStrategy)
-
-                    } else {
-                        // 没有id就返回顶层的所有文件，使用findFirstParentFiles
-                        console.log('====到这里了====')
-                        const parent = await this.data.findFirstParentFile()
-                        console.log('父层=====', parent)
-                        if (!parent) {
-                            return this.sentErrorToClient(resToSentClient)
-                        }
-                        this.sendDataToClient(resToSentClient, { id: null, name: null, s3Key: null, mimeType: null, isDir: null, children: parent.map(i => ({ id: i.id, name: i.name, isDir: i.isDir })) }, typeStrategy)
-                    }
-                } catch (err) {
-                    this.sentErrorToClient(resToSentClient)
+            // （1）如果有id就找到文件或文件夹子元素返回
+            // {code: xx, data: {id, name, s3Key, mimeType, hash, updatedAt, isDir, children:[{id, name, isDir}]}, error: null}
+            if (id !== null && id !== undefined) {
+                // 用id找到文件findFileById之后, 看文件的属性的isDir, 是文件就直接构造数据返回, 不是文件就继续调用findChildrenById
+                const targetFile = await this.data.findFileById(id)
+                if (!targetFile) {
+                    return sendErrorToClient(resToSentClient, 'id无效，找不到文件')
                 }
-            })
-            reqFromClient.on('error', (err) => {
-                console.log('后端服务器报错了', err)
-            })
+                // 如果是文件，就返回{id, name, s3Key, mimeType, isDir, children:null}
+                if (!targetFile.isDir) {
+                    return sendDataToClient(resToSentClient, this.formatPayload(targetFile), typeStrategy)
+                }
+                // 如果是文件夹，就返回{id, name, s3Key, mimeType, isDir, children:[{id, name, isDir}]}
+                const children = await this.data.findChildrenById(id)
+                if (!children) {
+                    return sendErrorToClient(resToSentClient, '文件夹数据有误')
+                }
+                sendDataToClient(resToSentClient, this.formatPayload(targetFile, children), typeStrategy)
+
+            } else {
+                // （2）没有id就返回顶层的所有文件，使用findFirstParentFiles
+                const parent = await this.data.findFirstParentFile()
+                if (!parent) {
+                    return sendErrorToClient(resToSentClient, '顶层文件夹有误')
+                }
+                sendDataToClient(resToSentClient,  this.formatPayload(null, parent), typeStrategy)
+            }
+        } catch (err) {
+            sendErrorToClient(resToSentClient, err.message)
+        }
+    }
+
+    async handleRequest(reqFromClient, resToSentClient) {
+        try {
+            // 处理请求参数
+            const url = new URL(reqFromClient.url, `http://${reqFromClient.headers.host}`)
+            const data = await parseRequestParam(reqFromClient)
+            const typeStrategy = findContentTypeStrategy(reqFromClient.headers)
+            const reqParam = typeStrategy.deserialization(data)
+
+            // 根据路由分发
+            if (url.pathname === '/getFileInfo') {
+                this.handleGetFileInfo(reqParam, resToSentClient, typeStrategy)
+            }
+        } catch (err) {
+            sendErrorToClient(resToSentClient, err.message)
         }
     }
 

@@ -1,11 +1,13 @@
 const http = require('http')
 const ejs = require('ejs')
+const mime = require('mime')
 const { fetchJson } = require('./utils/fetch.js')
 const { errorHtml, templateHtml } = require('./utils/templateHtml.js')
-const {CONTENT_TYPE_STRATEGY} = require('./utils/contentTypeStrategy.js')
+const { sentErrorToClient, sendDataToClient } = require('./utils/netUtil.js')
+const { forwardStream, destroyResToSentClient } = require('./utils/forwardStream.js')
+
 
 const iframeName = 'viewer'
-
 
 class staticResourcesServer {
 
@@ -14,7 +16,7 @@ class staticResourcesServer {
     }
 
     setResponseContentType(response, type) {
-        response.setHeader('Content-Type', CONTENT_TYPE_STRATEGY[type].contentType)
+        response.setHeader('Content-Type', type)
     }
 
     // 请求到来时执行的回调函数如下
@@ -25,16 +27,15 @@ class staticResourcesServer {
         console.log('reqFromClient.url===:', reqFromClient.url)
 
         // 向后端服务器请求文件信息-》如果是文件夹就直接返回html渲染/如果是文件就向s3服务器发起请求
-        // 这个请求约定的出参的格式是, {code: xx, data: {id, name, s3Key, children:[{id, name, isDir}]}, error: null}
+        // 这个请求约定的出参的格式是, {code: xx, data: {id, name, s3Key, mimeType, isDir, children:[{id, name, isDir}]}, error: null}
         try {
             const { code, data } = await fetchJson('http://localhost:3001/getFileInfo', { id: idInUrl })
             if (code !== 200) {
                 // （1）如果出错了，返回出错的html
                 const errorContent = await ejs.render(errorHtml)
-                this.setResponseContentType(resToSentClient, 'html')
-                resToSentClient.end(errorContent)
+                sendDataToClient(resToSentClient, mime.getType('html'), errorContent)
 
-            } else if (data.isDir || data.children) {
+            } else if (data && (data.isDir || data.children)) {
                 // （2）如果是文件夹，直接用列表数据渲染html
                 // 先构造好模板需要的数据：
                 const templateData = {
@@ -45,47 +46,29 @@ class staticResourcesServer {
                     })),
                     iframeName
                 }
-                console.log('templateHtml=====', templateHtml)
                 // 返回模板
                 const templateContent = await ejs.render(templateHtml, templateData)
-                this.setResponseContentType(resToSentClient, 'html')
-                resToSentClient.end(templateContent)
+                sendDataToClient(resToSentClient, mime.getType('html'), templateContent)
 
-            } else if (!data.isDir && data.s3Key) {
+            } else if (data && !data.isDir && data.s3Key) {
                 // （3）如果是文件，再次向s3请求文件二进制
-                const reqISentToS3 = http.request({ port: 3002, hostname: 'localhost', path: `/getFile?key=${encodeURIComponent(data.s3Key)}`, method: 'GET' }, (resFromS3) => {
-                    // 如果s3返回不是200，必须通过resume释放掉这个可读流，同时关闭和客户端的连接
-                    if (resFromS3.statusCode !== 200) {
-                        // Q：这里为啥用resume，不是要丢弃这个数据吗？为啥要“恢复”呢
-                        // A：流默认是暂停的（如果没有data监听流默认就是暂停的），resume相当于启动读流（重新调用read方法），这里resume是为了让数据快速流失，从而触发end，从而释放掉这个连接
-                        resFromS3.resume()
-                        return resToSentClient.destroy()
+                try {
+                    // 得到一个可读流
+                    const resFromS3 = await forwardStream(`http://localhost:3002/getFile?key=${encodeUrlComponent(data.s3Key)}`, reqFromClient)
+                    if (resFromS3) {
+                        // 设置请求头
+                        resToSentClient.setHeader('Content-Type', data.mimeType)
+                        // 读取s3的数据，把数据喂给客户端（可写流）
+                        resFromS3.pipe(resToSentClient)
                     }
-                    // 从s3获取的数据喂给客户端
-                    resFromS3.pipe(resToSentClient)
-
-                    // s3返回数据出错时，我要告诉客户端，断开和客户端的连接，resToSentClient是可写流，主动断开。resFromS3是可读流，监听错误
-                    resFromS3.on('error', () => {
-                        resToSentClient.destroy()
-                        reqISentToS3.destroy()
-                    })
-                })
-
-                // 因为是转发场景，因此注意出错时双向断开连接
-                // 我向s3请求出错时，我要告诉客户端，断开和客户端的连接：resToSentClient是可写流，主动断开。reqISentToS3是可写流，监听错误
-                reqISentToS3.on('error', () => {
-                    resToSentClient.destroy()
-                })
-                // 客户端突然中断时，我要告诉s3，断开和s3的连接：reqISentToS3时可写流，主动断开。reqFromClient是可读流，监听close事件
-                reqFromClient.on('close', () => {
-                    reqISentToS3.destroy()
-                    resToSentClient.destroy()
-                })
-                // 给s3发送请求
-                reqISentToS3.end()
+                } catch (err) {
+                    // 断开和客户端的连接，有可能的话和客户端进行解释
+                    destroyResToSentClient(resToSentClient)
+                }
             }
         } catch (err) {
             console.log('静态服务器报错：', err)
+            sentErrorToClient(resToSentClient)
         }
     }
 

@@ -2,7 +2,7 @@ const http = require('http')
 const {CONTENT_TYPE_STRATEGY} = require('./contentTypeStrategy.js')
 
 // 固定返回的数据格式是：{code: xxx, data: {}/[], error: xxx}
-function fetchFactory(method, contentType, serialization, deserialization) {
+function fetchFactory(method, contentType, serialization = (payload) => payload, deserialization = (data) => data) {
     return function (urlStr, payload) {
         return new Promise((resolve, reject) => {
             const url = new URL(urlStr)

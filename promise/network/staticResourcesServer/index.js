@@ -1,22 +1,17 @@
 const http = require('http')
 const ejs = require('ejs')
-const mime = require('mime')
 const { fetchJson } = require('./utils/fetch.js')
 const { errorHtml, templateHtml } = require('./utils/templateHtml.js')
-const { sentErrorToClient, sendDataToClient } = require('./utils/netUtil.js')
-const { forwardStream, destroyResToSentClient } = require('./utils/forwardStream.js')
+const { sendErrorToClient, sendDataToClient } = require('./utils/netUtil.js')
+const forwardStream = require('./utils/forwardStream.js')
+const { CONTENT_TYPE_STRATEGY } = require('./utils/contentTypeStrategy.js')
 
 
 const iframeName = 'viewer'
 
 class staticResourcesServer {
-
     constructor(options) {
         this.port = options.port
-    }
-
-    setResponseContentType(response, type) {
-        response.setHeader('Content-Type', type)
     }
 
     // 请求到来时执行的回调函数如下
@@ -33,7 +28,7 @@ class staticResourcesServer {
             if (code !== 200) {
                 // （1）如果出错了，返回出错的html
                 const errorContent = await ejs.render(errorHtml)
-                sendDataToClient(resToSentClient, mime.getType('html'), errorContent)
+                sendDataToClient(resToSentClient, errorContent, CONTENT_TYPE_STRATEGY['html'])
 
             } else if (data && (data.isDir || data.children)) {
                 // （2）如果是文件夹，直接用列表数据渲染html
@@ -48,13 +43,13 @@ class staticResourcesServer {
                 }
                 // 返回模板
                 const templateContent = await ejs.render(templateHtml, templateData)
-                sendDataToClient(resToSentClient, mime.getType('html'), templateContent)
+                sendDataToClient(resToSentClient, templateContent, CONTENT_TYPE_STRATEGY['html'])
 
             } else if (data && !data.isDir && data.s3Key) {
                 // （3）如果是文件，再次向s3请求文件二进制
                 try {
                     // 得到一个可读流
-                    const resFromS3 = await forwardStream(`http://localhost:3002/getFile?key=${encodeUrlComponent(data.s3Key)}`, reqFromClient)
+                    const resFromS3 = await forwardStream(`http://localhost:3002/getFile?key=${encodeURIComponent(data.s3Key)}`, reqFromClient, resToSentClient)
                     if (resFromS3) {
                         // 设置请求头
                         resToSentClient.setHeader('Content-Type', data.mimeType)
@@ -62,13 +57,12 @@ class staticResourcesServer {
                         resFromS3.pipe(resToSentClient)
                     }
                 } catch (err) {
-                    // 断开和客户端的连接，有可能的话和客户端进行解释
-                    destroyResToSentClient(resToSentClient)
+                    console.log('向s3转发流失败：', err)
                 }
             }
         } catch (err) {
             console.log('静态服务器报错：', err)
-            sentErrorToClient(resToSentClient)
+            sendErrorToClient(resToSentClient, err.message)
         }
     }
 

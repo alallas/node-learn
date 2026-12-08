@@ -35,10 +35,11 @@ function fetchFactory(method, contentType, serialization = (payload) => payload,
                 })
                 // 收集完毕后格式化数据
                 resFromServer.on('end', () => {
-                    const rawResult = Buffer.concat(chunkList).toString()
                     // 防止deserialization过程中报错，所以使用try/catch
                     let finalResult = null
                     try {
+                        if (resFromServer.statusCode !== 200) throw new Error('server返回的code不是200')
+                        const rawResult = Buffer.concat(chunkList).toString()
                         finalResult = {
                             code: resFromServer.statusCode,
                             error: null,
@@ -63,6 +64,7 @@ function fetchFactory(method, contentType, serialization = (payload) => payload,
                     })
                 })
             })
+            
             // 错误处理
             reqISent.on('error', (err) => {
                 reject({
@@ -71,11 +73,13 @@ function fetchFactory(method, contentType, serialization = (payload) => payload,
                     data: null
                 })
             })
+
             // 请求超时处理
             reqISent.setTimeout(10000, () => {
-                // 请求销毁后会触发执行error的回调
+                // 请求destroy销毁后会触发执行error的回调
                 reqISent.destroy(new Error('请求超时'))
             })
+
             // 写入数据开始请求
             // 【http.request返回的是可写流，需要显式end才能把请求发送出去】
             if (data) reqISent.write(data) // 只有非GET请求才需要写入请求数据

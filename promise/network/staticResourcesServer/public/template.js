@@ -111,12 +111,12 @@ function uploadFile(file, urlStr, onProgress) {
         })
 
         // 发送请求
-        xhr.send()
+        xhr.send(file)
     })
 
 }
 
-const uploadedAvatarKey = null
+let uploadedAvatarKey = null
 
 avatar.addEventListener('change', async (e) => {
     try {
@@ -135,7 +135,7 @@ avatar.addEventListener('change', async (e) => {
         const { data: uploadedData } = await uploadFile(file, preLoadData.uploadUrl, (percent) => {
             document.querySelector('.progress').style.width = `${percent}%`
         })
-        document.querySelector('.fileContent').contentText = `名称：${file.name}，大小：${uploadedData.size}`
+        document.querySelector('.fileContent').textContent = `名称：${file.name}，大小：${uploadedData.size}`
 
         // 上传后更新uploadedAvatarKey，点击提交才能向后端发送业务接口
         uploadedAvatarKey = preLoadData.s3Key
@@ -146,8 +146,8 @@ avatar.addEventListener('change', async (e) => {
 })
 
 btn.addEventListener('click', async (e) => {
-    const usernameValue = username.value
-    const genderValue = gender.value
+    const usernameValue = document.getElementById('username').value
+    const genderValue = document.getElementById('gender').value
     if (usernameValue && genderValue && uploadedAvatarKey) {
         const form = new FormData()
         form.append('username', usernameValue)

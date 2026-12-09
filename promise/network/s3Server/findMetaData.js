@@ -21,9 +21,9 @@ class MetaData {
     async addMetaData(data) {
         if (!data.key) throw new Error('没有key不允许添加数据')
         mataData[data.key] = {
-            hash: data.hash || null,
-            size: data.size || null,
-            mtime: data.mtime || null,
+            hash: data.hash ?? null,
+            size: data.size ?? null,
+            mtime: data.mtime ?? null,
         }
         await fs_sync.writeFile(path.join(__dirname, './dataBase/meta.json'), JSON.stringify(mataData))
     }

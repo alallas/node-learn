@@ -49,16 +49,16 @@ class Data {
         if (!data.id) throw new Error('没有id不允许添加数据')
         db[data.id] = {
             id: data.id,
-            name: data.name || null,
-            parentId: data.parentId || null,
-            isDir: data.isDir || null,
-            s3Key: data.s3Key || null,
-            mimeType: data.mimeType || null,
-            size: data.size || null,
-            hash: data.hash || null,
-            status: data.status || 'confirmed',
-            createdAt: data.createdAt || null,
-            updatedAt: data.updatedAt || null,
+            name: data.name ?? null,
+            parentId: data.parentId ?? null,
+            isDir: data.isDir ?? null,
+            s3Key: data.s3Key ?? null,
+            mimeType: data.mimeType ?? null,
+            size: data.size ?? null,
+            hash: data.hash ?? null,
+            status: data.status ?? 'confirmed',
+            createdAt: data.createdAt ?? null,
+            updatedAt: data.updatedAt ?? null,
         }
         await fs_sync.writeFile(path.join(__dirname, './dataBase/index.json'), JSON.stringify(db))
     }

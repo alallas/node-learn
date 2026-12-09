@@ -37,7 +37,7 @@ class S3Server {
         // 2、客户端自动断开，关闭服务器内部的可读/写流
         reqFromClient.on('close', () => {
             if (reqFromClient.complete) return // 如果此时是正常完成请求走close的场景，不触发以下逻辑
-            internalStream.destory(new Error('客户端主动断开'))
+            internalStream.destroy(new Error('客户端主动断开'))
 
             // 如果是可写流，文件写到一半，需要清除这个文件
             if (toCleanFilePath) fs.unlink(toCleanFilePath, () => { console.log('客户端主动断开-清理文件成功') })

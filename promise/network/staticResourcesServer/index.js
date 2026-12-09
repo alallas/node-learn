@@ -2,6 +2,9 @@ const http = require('http')
 const ejs = require('ejs')
 const mime = require('mime')
 const zlib = require('zlib')
+const fs_sync = require('fs').promises
+const fs = require('fs')
+const path = require('path')
 const { fetchJson } = require('./utils/fetch.js')
 const { errorHtml, templateHtml } = require('./utils/templateHtml.js')
 const { sendErrorToClient, sendDataToClient } = require('./utils/netUtil.js')
@@ -16,14 +19,73 @@ class staticResourcesServer {
         this.port = options.port
     }
 
+    // 判断是否存在静态资源在服务器里面，且资源是一个文件
+    async checkStaticResources(pathname) {
+        try {
+            const state = await fs_sync.stat(path.join(__dirname, '/public', pathname))
+            if (!state.isDirectory()) return true
+            return false
+        } catch (err) {
+            return false
+        }
+    }
+
+    // 返回静态资源
+    async sendStaticResources(resToSentClient, pathname) {
+        resToSentClient.setHeader('Content-Type', mime.getType(pathname) + ';charset=utf-8')
+        fs.createReadStream(path.join(__dirname, '/public', pathname)).pipe(resToSentClient)
+    }
+
+    // 返回首页html
+    async sendHomePage(resToSentClient) {
+        try {
+            const { code, data } = await fetchJson('http://localhost:3001/getFileInfo', { id: null, getFirstParent: true })
+            if (code !== 200) {
+                // 如果出错了，返回出错的html
+                this.sendErrorHtml(resToSentClient)
+            } else if (data && data.children) {
+                // （2）如果是文件夹，直接用列表数据渲染html
+                this.sendDirectoryHtml(resToSentClient, data)
+            }
+        } catch (err) {
+            console.log('静态服务器返回home页报错：', err)
+            sendErrorToClient(resToSentClient, err.message)
+        }
+    }
+
+    // 处理文件系统的渲染逻辑
+    async handleFileSystemResponse(reqFromClient, resToSentClient, idInUrl) {
+        // 向后端服务器请求文件信息-》如果是文件夹就直接返回html渲染/如果是文件就向s3服务器发起请求
+        // 这个请求约定的出参的格式是, {code: xx, data: {id, name, s3Key, mimeType, hash, updatedAt, isDir, children:[{id, name, isDir}]}, error: null}
+        try {
+            const { code, data } = await fetchJson('http://localhost:3001/getFileInfo', { id: idInUrl, getFirstParent: null })
+            if (code !== 200) {
+                // （1）如果出错了，返回出错的html
+                this.sendErrorHtml(resToSentClient)
+
+            } else if (data && data.isDir) {
+                // （2）如果是文件夹，直接用列表数据渲染html
+                this.sendDirectoryHtml(resToSentClient, data)
+
+            } else if (data && !data.isDir && data.s3Key) {
+                // （3）如果是文件，再次向s3请求文件二进制
+                this.handleFileStream(reqFromClient, resToSentClient, data)
+
+            }
+        } catch (err) {
+            console.log('静态服务器处理文件系统报错：', err)
+            sendErrorToClient(resToSentClient, err.message)
+        }
+    }
+
     // （1）返回出错的html
-    async handleErrorHtml(resToSentClient) {
+    async sendErrorHtml(resToSentClient) {
         const errorContent = await ejs.render(errorHtml)
         sendDataToClient(resToSentClient, errorContent, CONTENT_TYPE_STRATEGY['html'])
     }
 
     // （2）返回文件列表的html
-    async handleDirectoryHtml(resToSentClient, data) {
+    async sendDirectoryHtml(resToSentClient, data) {
         // 先构造好模板需要的数据：
         const templateData = {
             dirs: data.children.map((file) => ({
@@ -171,28 +233,20 @@ class staticResourcesServer {
     async handleRequest(reqFromClient, resToSentClient) {
         // 解析请求路径
         const url = new URL(reqFromClient.url, `http://${reqFromClient.headers.host}`)
+
+        // 处理静态资源
+        const hasStaticResources = await this.checkStaticResources(url.pathname)
+        if (hasStaticResources) {
+            return this.sendStaticResources(resToSentClient, url.pathname)
+        }
+
+        // 处理文件系统的请求
         const idInUrl = url.searchParams.get('id')
-
-        // 向后端服务器请求文件信息-》如果是文件夹就直接返回html渲染/如果是文件就向s3服务器发起请求
-        // 这个请求约定的出参的格式是, {code: xx, data: {id, name, s3Key, mimeType, hash, updatedAt, isDir, children:[{id, name, isDir}]}, error: null}
-        try {
-            const { code, data } = await fetchJson('http://localhost:3001/getFileInfo', { id: idInUrl })
-            if (code !== 200) {
-                // （1）如果出错了，返回出错的html
-                this.handleErrorHtml(resToSentClient)
-
-            } else if (data && (data.isDir || data.children)) {
-                // （2）如果是文件夹，直接用列表数据渲染html
-                this.handleDirectoryHtml(resToSentClient, data)
-
-            } else if (data && !data.isDir && data.s3Key) {
-                // （3）如果是文件，再次向s3请求文件二进制
-                this.handleFileStream(reqFromClient, resToSentClient, data)
-
-            }
-        } catch (err) {
-            console.log('静态服务器报错：', err)
-            sendErrorToClient(resToSentClient, err.message)
+        if (idInUrl) {
+            this.handleFileSystemResponse(reqFromClient, resToSentClient, idInUrl)
+        } else {
+            // 如果不是请求静态资源，也没有id，只能猜测是请求主页，返回顶层文件夹
+            this.sendHomePage(resToSentClient)
         }
     }
 

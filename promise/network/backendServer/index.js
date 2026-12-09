@@ -18,13 +18,14 @@ class backendServer {
             hash: file ? file.hash : null,
             updatedAt: file ? file.updatedAt : null,
             isDir: file ? file.isDir : null,
-            children: children ? children.map(i => ({id: i.id, name: i.name, isDir: i.isDir})) : null
+            children: children ? children.map(i => ({ id: i.id, name: i.name, isDir: i.isDir })) : null
         }
     }
 
     async handleGetFileInfo(reqParam, resToSentClient, typeStrategy) {
         try {
             const id = reqParam.id
+            const getFirstParent = reqParam.getFirstParent
 
             // （1）如果有id就找到文件或文件夹子元素返回
             // {code: xx, data: {id, name, s3Key, mimeType, hash, updatedAt, isDir, children:[{id, name, isDir}]}, error: null}
@@ -45,14 +46,19 @@ class backendServer {
                 }
                 sendDataToClient(resToSentClient, this.formatPayload(targetFile, children), typeStrategy)
 
-            } else {
-                // （2）没有id就返回顶层的所有文件，使用findFirstParentFiles
+            } else if (getFirstParent) {
+                // （2）如果要获取顶层的文件夹，使用findFirstParentFiles
                 const parent = await this.data.findFirstParentFile()
                 if (!parent) {
                     return sendErrorToClient(resToSentClient, '顶层文件夹有误')
                 }
-                sendDataToClient(resToSentClient,  this.formatPayload(null, parent), typeStrategy)
+                sendDataToClient(resToSentClient, this.formatPayload(null, parent), typeStrategy)
+
+            } else {
+                // （3）什么条件都不满足
+                sendErrorToClient(resToSentClient, '传参有误')
             }
+
         } catch (err) {
             sendErrorToClient(resToSentClient, err.message)
         }

@@ -1,18 +1,151 @@
+const CONTENT_TYPE_STRATEGY = {
+    'json': {
+        typeName: 'json',
+        contentType: 'application/json',
+        serialization: (payload) => JSON.stringify(payload),
+        deserialization: (data) => JSON.parse(data)
+    },
+    'default': {
+        typeName: 'default',
+        contentType: null,
+        serialization: (payload) => payload,
+        deserialization: (data) => data
+    }
+}
+
+function myFetch(urlStr, method, payload, contentTypeStrategy = CONTENT_TYPE_STRATEGY['json']) {
+    return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        // （1）设置请求行
+        xhr.open(method, urlStr)
+        // （2）设置【请求头】和【期望响应格式】（需要xhr先open之后才能设置）
+        //      请求头
+        contentTypeStrategy.contentType && xhr.setRequestHeader('Content-Type', contentTypeStrategy.contentType)
+        //      responseType的目的是：浏览器自动帮你解析，拿到返参之后xhr.response直接是对象
+        xhr.responseType = 'json'
+
+        // （3）拿到数据做处理（提前订阅）
+        xhr.onload = (() => {
+            if (xhr.status !== 200) {
+                return reject({
+                    code: xhr.status,
+                    error: '服务端返回不是200',
+                    data: null
+                })
+            }
+            resolve({
+                code: xhr.status,
+                data: xhr.response,
+                error: null
+            })
+        })
+
+        // （4）出错和超时处理
+        xhr.onerror = ((err) => {
+            return reject({
+                code: xhr.status,
+                error: err && err.message ? err.message : '请求出错',
+                data: null
+            })
+        })
+        xhr.onabort = ((err) => {
+            return reject({
+                code: xhr.status,
+                error: err && err.message ? err.message : '用户取消',
+                data: null
+            })
+        })
+        // （5）发送请求
+        xhr.send(contentTypeStrategy.serialization(payload))
+    })
+}
+
+function uploadFile(file, urlStr, onProgress) {
+    return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest()
+        xhr.open('PUT', urlStr)
+        xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream')
+        xhr.responseType = 'json'
+
+        // 【处理上传进度】
+        // 上传中，更新进度条数字
+        xhr.upload.onprogress = ((e) => {
+            if (e.lengthComputable) {
+                const percent = Math.round((e.loaded / e.total) * 100)
+                onProgress(percent)
+            }
+        })
+        // 上传完毕
+        xhr.upload.onload = () => onProgress(100)
+
+
+        // 订阅正常/异常回调函数
+        xhr.onload = (() => {
+            if (xhr.status !== 200) {
+                return reject({
+                    code: xhr.status,
+                    error: '服务端返回不是200',
+                    data: null
+                })
+            }
+            onProgress(100)
+            resolve({
+                code: xhr.status,
+                data: xhr.response,
+                error: null
+            })
+        })
+        xhr.onerror = ((err) => {
+            return reject({
+                code: xhr.status,
+                error: err && err.message ? err.message : '请求出错',
+                data: null
+            })
+        })
+        xhr.onabort = ((err) => {
+            return reject({
+                code: xhr.status,
+                error: err && err.message ? err.message : '用户取消',
+                data: null
+            })
+        })
+
+        // 发送请求
+        xhr.send()
+    })
+
+}
+
 const uploadedAvatarKey = null
 
+avatar.addEventListener('change', async (e) => {
+    try {
+        const file = e.target.files[0]
+        console.log('====', e.target.files)
 
-avatar.addEventListener('change', (e) => {
-    const file = e.target.files[0]
-    console.log('====', e.target.files)
-    const xhr = new XMLHttpRequest();
-    xhr.setRequestHeader('Content-Type', 'application/json')
-    xhr.responseType = 'json'
-    xhr.open('POST', 'http://localhost:3001/getUploadKey')
-    // xhr.send(form)
+        // 获取预签名
+        // 定义好返回的数据是：{ s3Key, uploadUrl: `http://localhost:3002/upload?key=${s3Key}` }
+        const { data: preLoadData } = await myFetch('http://localhost:3001/getUploadKey', 'POST', {
+            name: file.name,
+            size: file.size
+        })
+
+        // 向s3上传文件
+        // 定义好返回的数据是：{ key, size, hash, mtime }
+        const { data: uploadedData } = await uploadFile(file, preLoadData.uploadUrl, (percent) => {
+            document.querySelector('.progress').style.width = `${percent}%`
+        })
+        document.querySelector('.fileContent').contentText = `名称：${file.name}，大小：${uploadedData.size}`
+
+        // 上传后更新uploadedAvatarKey，点击提交才能向后端发送业务接口
+        uploadedAvatarKey = preLoadData.s3Key
+
+    } catch (err) {
+        console.log('文件上传出错', err)
+    }
 })
 
-
-document.getById('btn').addEventListener('click', (e) => {
+btn.addEventListener('click', async (e) => {
     const username = username.value
     const gender = gender.value
     if (username && gender && uploadedAvatarKey) {
@@ -20,11 +153,9 @@ document.getById('btn').addEventListener('click', (e) => {
         form.append('username', username)
         form.append('gender', gender)
         form.append('avatar', uploadedAvatarKey)
-        const xhr = new XMLHttpRequest();
-        xhr.setRequestHeader('Content-Type', 'application/json')
-        xhr.responseType = 'json'
-        xhr.open('POST', 'http://localhost:3001/createUser')
-        xhr.send(form)
+
+        const { data } = await myFetch('http://localhost:3001/createUser', 'POST', form, CONTENT_TYPE_STRATEGY['default'])
+        
     }
 })
 

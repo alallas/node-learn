@@ -51,12 +51,22 @@ function forwardStream(urlStr, reqFromClient, resToSentClient) {
         // 2、客户端突然中断时，我要告诉s3，断开和s3的连接
         // reqISentToServer是可写流，主动断开，此时resFromServer也会自动断开
         reqFromClient.on('close', () => {
-            // 断开和s3的连接
-            reqISentToServer.destroy()
-            // 【！】断开和客户端的连接，试图告诉客户端出什么问题
+            // 因为无论如何，请求最终都会走close方法，因此这里如果是正常请求结束走close的场景，不做错误处理
+            if (reqFromClient.complete) return
+
             const errMsg = '客户端主动关闭请求'
+            const err = new Error(errMsg)
+
+            // 断开和s3的连接
+            reqISentToServer.destroy(err)
+
+            // 【！】断开和客户端的连接，试图告诉客户端出什么问题
             sendErrorToClient(resToSentClient, errMsg, 502)
-            reject(new Error(errMsg))
+            reject(err)
+        })
+        // 3、客户端请求发生错误【不需要断开s3和客户端的连接，是因为无论如何reqFromClient结束之后都会调用close，在close处理就行】
+        reqFromClient.on('error', () => {
+            console.error('客户端请求发生错误')
         })
 
         // 处理超时

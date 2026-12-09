@@ -15,5 +15,8 @@
   "type": "commonjs",
   "devDependencies": {
     "nodemon": "^3.1.14"
+  },
+  "dependencies": {
+    "mime": "^3.0.0"
   }
 }

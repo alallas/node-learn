@@ -59,7 +59,7 @@ function fetchFactory(method, contentType, serialization = (payload) => payload,
                 resFromServer.on('error', (err) => {
                     reject({
                         code: resFromServer.statusCode,
-                        error: err,
+                        error: err.message,
                         data: null
                     })
                 })
@@ -69,7 +69,7 @@ function fetchFactory(method, contentType, serialization = (payload) => payload,
             reqISent.on('error', (err) => {
                 reject({
                     code: null,
-                    error: err,
+                    error: err.message,
                     data: null
                 })
             })

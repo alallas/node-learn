@@ -146,15 +146,15 @@ avatar.addEventListener('change', async (e) => {
 })
 
 btn.addEventListener('click', async (e) => {
-    const username = username.value
-    const gender = gender.value
-    if (username && gender && uploadedAvatarKey) {
+    const usernameValue = username.value
+    const genderValue = gender.value
+    if (usernameValue && genderValue && uploadedAvatarKey) {
         const form = new FormData()
-        form.append('username', username)
-        form.append('gender', gender)
+        form.append('username', usernameValue)
+        form.append('gender', genderValue)
         form.append('avatar', uploadedAvatarKey)
 
-        const { data } = await myFetch('http://localhost:3001/createUser', 'POST', form, CONTENT_TYPE_STRATEGY['default'])
+        // const { data } = await myFetch('http://localhost:3001/createUser', 'POST', form, CONTENT_TYPE_STRATEGY['default'])
         
     }
 })

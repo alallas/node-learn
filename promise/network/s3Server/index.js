@@ -6,6 +6,7 @@ const crypto = require('crypto')
 const stream = require('stream')
 const MetaData = require('./findMetaData.js')
 const { sendErrorToClient, sendDataToClient } = require('./utils/netUtil.js')
+const cors = require('./utils/cors.js')
 
 
 class S3Server {
@@ -35,7 +36,7 @@ class S3Server {
         internalStream.on('error', () => sendErrorToClient(resToSentClient, '磁盘操作文件有误'))
         // 2、客户端自动断开，关闭服务器内部的可读/写流
         reqFromClient.on('close', () => {
-            if (req.complete) return // 如果此时是正常完成请求走close的场景，不触发以下逻辑
+            if (reqFromClient.complete) return // 如果此时是正常完成请求走close的场景，不触发以下逻辑
             internalStream.destory(new Error('客户端主动断开'))
 
             // 如果是可写流，文件写到一半，需要清除这个文件
@@ -68,9 +69,16 @@ class S3Server {
     }
 
     async handleRequest(reqFromClient, resToSentClient) {
-        const url = new URL(reqFromClient.url, `http://${reqFromClient.headers.host}`)
-        const key = url.searchParams.get('key')
-        if (key) {
+        try {
+            // 处理跨域和预检请求
+            cors(reqFromClient, resToSentClient)
+            if (reqFromClient.method === 'OPTIONS') return resToSentClient.end()
+
+            // 处理请求参数
+            const url = new URL(reqFromClient.url, `http://${reqFromClient.headers.host}`)
+            const key = url.searchParams.get('key')
+
+            // 开始分发
             if (url.pathname === '/getFile') {
                 const filePath = await this.findFilePathByKey(key)
                 const rs = fs.createReadStream(filePath)
@@ -109,8 +117,10 @@ class S3Server {
                 // 【因为是上传文件需要考虑双向断开】：
                 this.dealWithStreamError(reqFromClient, resToSentClient, ws, toWritePath)
             }
-        } else {
-            sendErrorToClient(resToSentClient, '请求路径缺少key参数')
+
+        } catch (err) {
+            console.error(err)
+            sendErrorToClient(resToSentClient, err.message)
         }
     }
 

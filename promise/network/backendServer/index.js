@@ -4,6 +4,7 @@ const mime = require('mime')
 const Data = require('./findData.js')
 const { findContentTypeStrategy, sendErrorToClient, sendDataToClient } = require('./utils/netUtil.js')
 const parseRequestParam = require('./utils/parseRequestParam.js')
+const cors = require('./utils/cors.js')
 
 class backendServer {
     constructor(options) {
@@ -91,6 +92,10 @@ class backendServer {
 
     async handleRequest(reqFromClient, resToSentClient) {
         try {
+            // 处理跨域和预检请求
+            cors(reqFromClient, resToSentClient)
+            if (reqFromClient.method === 'OPTIONS') return resToSentClient.end()
+
             // 处理请求参数
             const url = new URL(reqFromClient.url, `http://${reqFromClient.headers.host}`)
             const data = await parseRequestParam(reqFromClient)
@@ -105,6 +110,7 @@ class backendServer {
             }
 
         } catch (err) {
+            console.error(err)
             sendErrorToClient(resToSentClient, err.message)
         }
     }

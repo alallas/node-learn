@@ -16,6 +16,16 @@ class S3Server {
         this.metaData = new MetaData()
     }
 
+    // 处理纯文件流式发送
+    async handleGetFile(reqFromClient, resToSentClient, key) {
+        const filePath = await this.findFilePathByKey(key)
+        const rs = fs.createReadStream(filePath)
+        rs.pipe(resToSentClient)
+
+        // 【因为是流的转发需要考虑双向断开】：
+        this.dealWithStreamError(reqFromClient, resToSentClient, rs)
+    }
+
     // 通过key找到文件路径
     async findFilePathByKey(key) {
         if (!key) return null
@@ -46,6 +56,40 @@ class S3Server {
         reqFromClient.on('error', (err) => {
             console.error('客户端请求发生错误', err)
         })
+    }
+
+    // 处理文件元数据并发送给请求方
+    handleGetMetaDataByKey(resToSentClient, key) {
+        const meta = this.metaData.findMetaByKey(key)
+        meta ? sendDataToClient(resToSentClient, meta) : sendErrorToClient(resToSentClient)
+    }
+
+    // 处理文件上传
+    handleUpload(reqFromClient, resToSentClient, key) {
+        const toWritePath = path.join(__dirname, `/fileStorage/${key}`)
+        const ws = fs.createWriteStream(toWritePath)
+
+        // 上传过程中，记录mtime，和hash，和size
+        const meterTransform = this.createMeter()
+
+        // 上传完毕之后，汇总三个值：写入数据库 + 接口返回数据
+        ws.on('finish', async () => {
+            try {
+                const { size, hash } = meterTransform.result()
+                const { mtime } = await fs_sync.stat(toWritePath)
+                const data = { key, size, hash, mtime }
+                await this.metaData.addMetaData(data)
+                sendDataToClient(resToSentClient, data)
+            } catch (err) {
+                sendErrorToClient(resToSentClient, '计算文件元数据出错')
+            }
+        })
+
+        // 文件上传到磁盘
+        reqFromClient.pipe(meterTransform).pipe(ws)
+
+        // 【因为是上传文件需要考虑双向断开】：
+        this.dealWithStreamError(reqFromClient, resToSentClient, ws, toWritePath)
     }
 
     // 创建一个transform的流，在上传文件的过程中，把hash和size计算出来，mtime是上传完毕后用fs.stat算
@@ -80,42 +124,13 @@ class S3Server {
 
             // 开始分发
             if (url.pathname === '/getFile') {
-                const filePath = await this.findFilePathByKey(key)
-                const rs = fs.createReadStream(filePath)
-                rs.pipe(resToSentClient)
-
-                // 【因为是流的转发需要考虑双向断开】：
-                this.dealWithStreamError(reqFromClient, resToSentClient, rs)
+                this.handleGetFile(reqFromClient, resToSentClient, key)
 
             } else if (url.pathname === '/getMetaDataByKey') {
-                const meta = this.metaData.findMetaByKey(key)
-                meta ? sendDataToClient(resToSentClient, meta) : sendErrorToClient(resToSentClient)
+                this.handleGetMetaDataByKey(resToSentClient, key)
 
             } else if (url.pathname === '/upload') {
-                const toWritePath = path.join(__dirname, `/fileStorage/${key}`)
-                const ws = fs.createWriteStream(toWritePath)
-
-                // 上传过程中，记录mtime，和hash，和size
-                const meterTransform = this.createMeter()
-
-                // 上传完毕之后，汇总三个值：写入数据库 + 接口返回数据
-                ws.on('finish', async () => {
-                    try {
-                        const { size, hash } = meterTransform.result()
-                        const { mtime } = await fs_sync.stat(toWritePath)
-                        const data = { key, size, hash, mtime }
-                        await this.metaData.addMetaData(data)
-                        sendDataToClient(resToSentClient, data)
-                    } catch (err) {
-                        sendErrorToClient(resToSentClient, '计算文件元数据出错')
-                    }
-                })
-
-                // 文件上传到磁盘
-                reqFromClient.pipe(meterTransform).pipe(ws)
-
-                // 【因为是上传文件需要考虑双向断开】：
-                this.dealWithStreamError(reqFromClient, resToSentClient, ws, toWritePath)
+                this.handleUpload(reqFromClient, resToSentClient, key)
             }
 
         } catch (err) {

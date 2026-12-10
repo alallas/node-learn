@@ -13,6 +13,7 @@ const CONTENT_TYPE_STRATEGY = {
     }
 }
 
+// 自己封装的XMLHttpRequest请求方法
 function myFetch(urlStr, method, payload, contentTypeStrategy = CONTENT_TYPE_STRATEGY['json']) {
     return new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
@@ -60,6 +61,7 @@ function myFetch(urlStr, method, payload, contentTypeStrategy = CONTENT_TYPE_STR
     })
 }
 
+// 自己封装的文件上传逻辑
 function uploadFile(file, urlStr, onProgress) {
     return new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest()
@@ -116,9 +118,9 @@ function uploadFile(file, urlStr, onProgress) {
 
 }
 
-let uploadedAvatarKey = null
+let uploadedArticleKey = null
 
-avatar.addEventListener('change', async (e) => {
+article.addEventListener('change', async (e) => {
     try {
         const file = e.target.files[0]
         console.log('====', e.target.files)
@@ -137,8 +139,8 @@ avatar.addEventListener('change', async (e) => {
         })
         document.querySelector('.fileContent').textContent = `名称：${file.name}，大小：${uploadedData.size}`
 
-        // 上传后更新uploadedAvatarKey，点击提交才能向后端发送业务接口
-        uploadedAvatarKey = preLoadData.s3Key
+        // 上传后更新uploadedArticleKey，点击提交才能向后端发送业务接口
+        uploadedArticleKey = preLoadData.s3Key
 
     } catch (err) {
         console.log('文件上传出错', err)
@@ -146,16 +148,22 @@ avatar.addEventListener('change', async (e) => {
 })
 
 btn.addEventListener('click', async (e) => {
-    const usernameValue = document.getElementById('username').value
-    const genderValue = document.getElementById('gender').value
-    if (usernameValue && genderValue && uploadedAvatarKey) {
-        const form = new FormData()
-        form.append('username', usernameValue)
-        form.append('gender', genderValue)
-        form.append('avatar', uploadedAvatarKey)
+    try {
+        const articleDisciplineValue = document.getElementById('articleDiscipline').value
+        const articleCoreContentValue = document.getElementById('articleCoreContent').value
+        if (articleDisciplineValue && articleCoreContentValue && uploadedArticleKey) {
+            const form = new FormData()
+            form.append('articleDiscipline', articleDisciplineValue)
+            form.append('articleCoreContent', articleCoreContentValue)
+            form.append('articleKey', uploadedArticleKey)
 
-        // const { data } = await myFetch('http://localhost:3001/createUser', 'POST', form, CONTENT_TYPE_STRATEGY['default'])
-        
+            // 返回的数据格式是:{articleDiscipline, articleCoreContent, articleName}
+            const { data } = await myFetch('http://localhost:3001/createArticle', 'POST', form, CONTENT_TYPE_STRATEGY['default'])
+            alart(`提交成功，文章名字为：${data.articleName}，文章学科分类为：${data.articleDiscipline}，文章主要内容为：${data.articleCoreContent}`)
+
+        }
+    } catch (err) {
+        console.log('表单提交出错', err)
     }
 })
 

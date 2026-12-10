@@ -1,0 +1,41 @@
+{
+    "uuid-1": {
+        "id": "uuid-1",
+        "name": "文件夹1",
+        "parentId": null,
+        "isDir": true,
+        "s3Key": null,
+        "mimeType": null,
+        "size": null,
+        "hash": null,
+        "status": "confirmed",
+        "createdAt": "2024-06-01T10:00:00Z",
+        "updatedAt": "2024-06-01T10:00:00Z"
+    },
+    "uuid-2": {
+        "id": "uuid-2",
+        "name": "文件夹2",
+        "parentId": "uuid-1",
+        "isDir": true,
+        "s3Key": null,
+        "mimeType": null,
+        "size": null,
+        "hash": null,
+        "status": "confirmed",
+        "createdAt": "2024-06-01T10:00:00Z",
+        "updatedAt": "2024-06-01T10:00:00Z"
+    },
+    "uuid-3": {
+        "id": "uuid-3",
+        "name": "文件1.txt",
+        "parentId": "uuid-1",
+        "isDir": false,
+        "s3Key": "123",
+        "mimeType": "text/plain",
+        "size": 1024,
+        "hash": "16811=dnsui",
+        "status": "confirmed",
+        "createdAt": "2024-06-01T10:00:00Z",
+        "updatedAt": "2024-06-01T10:00:00Z"
+    }
+}

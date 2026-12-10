@@ -8,22 +8,37 @@ html,
 body {
     height: 100%;
     font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
-    background: #f5f6f8;
+    color: #24292f;
+    background: #f3f5f7;
 }
 
 .container {
     display: flex;
+    gap: 16px;
     height: 100vh;
+    padding: 16px;
 }
 
 /* 左侧目录栏 */
 .left {
-    width: 260px;
+    width: 240px;
     flex-shrink: 0;
+    padding: 12px;
     background: #fff;
-    border-right: 1px solid #e1e4e8;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04);
     overflow-y: auto;
-    padding: 12px 0;
+}
+
+.left::before {
+    content: "文件目录";
+    display: block;
+    padding: 4px 10px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    color: #8c959f;
 }
 
 .left ul {
@@ -32,51 +47,248 @@ body {
 
 .left li a {
     display: block;
-    padding: 8px 20px;
+    margin-bottom: 2px;
+    padding: 10px 12px;
+    border-radius: 6px;
     color: #24292f;
     text-decoration: none;
     font-size: 14px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    transition: background 0.15s ease, color 0.15s ease;
 }
 
 .left li a:hover {
-    background: #f0f4f8;
+    background: #f0f6fc;
     color: #0969da;
 }
 
 .left li a.active {
     background: #ddf0ff;
     color: #0969da;
-    border-right: 2px solid #0969da;
+    font-weight: 500;
+    box-shadow: inset 3px 0 0 #0969da;
+}
+
+.left > div {
+    padding: 24px 12px;
+    text-align: center;
+    font-size: 13px;
+    color: #8c959f;
 }
 
 /* 右侧内容区 */
 .right {
     flex: 1;
-    padding: 12px;
+    min-width: 0;
+    padding: 0;
     overflow: hidden;
 }
 
 .right iframe {
     width: 100%;
     height: 100%;
-    border: 1px solid #e1e4e8;
-    border-radius: 8px;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
     background: #fff;
+    box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04);
+}
+
+/* 文章发布表单 */
+#articleForm {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-content: start;
+    gap: 14px;
+    width: 320px;
+    min-width: 0;
+    flex-shrink: 0;
+    padding: 20px;
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04);
+    overflow-y: auto;
+}
+
+#articleForm::before {
+    content: "发布文章";
+    grid-column: 1 / -1;
+    padding-bottom: 12px;
+    font-size: 16px;
+    font-weight: 600;
+    color: #1f2328;
+    border-bottom: 1px solid #f0f2f5;
+}
+
+#articleForm > input,
+#articleForm > .fileInfo {
+    grid-column: 1 / -1;
+}
+
+#articleForm input[type="text"] {
+    width: 100%;
+    min-width: 0;
+    padding: 10px 12px;
+    font-size: 14px;
+    color: #24292f;
+    background: #f9fafb;
+    border: 1px solid #d0d7de;
+    border-radius: 8px;
+    outline: none;
+    transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+#articleForm input[type="text"]::placeholder {
+    color: #8c959f;
+}
+
+#articleForm input[type="text"]:focus {
+    background: #fff;
+    border-color: #0969da;
+    box-shadow: 0 0 0 3px rgba(9, 105, 218, 0.15);
+}
+
+#articleForm input[type="file"] {
+    width: 100%;
+    min-width: 0;
+    padding: 16px 12px;
+    font-size: 13px;
+    color: #57606a;
+    background: #f8fafc;
+    border: 1px dashed #c5cdd6;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+#articleForm input[type="file"]:hover {
+    border-color: #0969da;
+    background: #f0f7ff;
+}
+
+#articleForm input[type="file"]::file-selector-button {
+    margin-right: 12px;
+    padding: 6px 12px;
+    font-size: 13px;
+    color: #0969da;
+    background: #ddf0ff;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+#articleForm input[type="file"]::file-selector-button:hover {
+    background: #c8e6ff;
+}
+
+/* 上传进度与文件信息 */
+.fileInfo {
+    position: relative;
+    padding-top: 24px;
+}
+
+.fileInfo::before {
+    content: "上传进度";
+    position: absolute;
+    top: 0;
+    left: 0;
+    font-size: 12px;
+    color: #57606a;
+}
+
+.fileInfo::after {
+    content: "";
+    display: block;
+    height: 6px;
+    background: #eaecef;
+    border-radius: 999px;
+}
+
+.progress {
+    position: absolute;
+    top: 24px;
+    left: 0;
+    width: 0;
+    max-width: 100%;
+    height: 6px;
+    overflow: hidden;
+    white-space: nowrap;
+    font-size: 0;
+    background: linear-gradient(90deg, #0969da, #54aeff);
+    border-radius: 999px;
+    transition: width 0.3s ease;
+}
+
+.fileContent {
+    margin-top: 8px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: #57606a;
+    word-break: break-all;
+}
+
+.fileContent:empty {
+    display: none;
+}
+
+/* 提交与重置按钮 */
+#articleForm button {
+    padding: 10px 16px;
+    font-size: 14px;
+    font-weight: 500;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+#btnSubmit {
+    color: #fff;
+    background: #0969da;
+    box-shadow: 0 1px 2px rgba(9, 105, 218, 0.25);
+}
+
+#btnSubmit:hover {
+    background: #0757b8;
+}
+
+#btnSubmit:active {
+    background: #064a9b;
+}
+
+#btnReset {
+    color: #24292f;
+    background: #fff;
+    border-color: #d0d7de;
+}
+
+#btnReset:hover {
+    background: #f3f4f6;
+    border-color: #b6bec7;
 }
 
 /* 窄屏时上下布局 */
-@media (max-width: 640px) {
+@media (max-width: 900px) {
     .container {
         flex-direction: column;
+        height: auto;
+        min-height: 100vh;
+        overflow-y: auto;
     }
 
     .left {
         width: 100%;
-        max-height: 40vh;
-        border-right: none;
-        border-bottom: 1px solid #e1e4e8;
+        max-height: 220px;
+    }
+
+    .right {
+        min-height: 480px;
+    }
+
+    #articleForm {
+        width: 100%;
     }
 }

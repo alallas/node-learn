@@ -19,11 +19,14 @@ function myFetch(urlStr, method, payload, contentTypeStrategy = CONTENT_TYPE_STR
         const xhr = new XMLHttpRequest();
         // （1）设置请求行
         xhr.open(method, urlStr)
-        // （2）设置【请求头】和【期望响应格式】（需要xhr先open之后才能设置）
-        //      请求头
+
+        // （2）设置请求头等属性（需要xhr先open之后才能设置）
+        // 1、【请求头】
         contentTypeStrategy.contentType && xhr.setRequestHeader('Content-Type', contentTypeStrategy.contentType)
-        //      responseType的目的是：浏览器自动帮你解析，拿到返参之后xhr.response直接是对象
+        // 2、【期望响应格式】，目的是：浏览器自动帮你解析，拿到返参之后xhr.response直接是对象
         xhr.responseType = 'json'
+        // 3、【是否在跨域请求里面携带cookie，也能够解析后端的set-Cookie响应头】，默认是关闭的
+        xhr.withCredentials = true
 
         // （3）拿到数据做处理（提前订阅）
         xhr.onload = (() => {
@@ -68,6 +71,7 @@ function uploadFile(file, urlStr, onProgress) {
         xhr.open('PUT', urlStr)
         xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream')
         xhr.responseType = 'json'
+        xhr.withCredentials = true
 
         // 【处理上传进度】
         // 上传中，更新进度条数字

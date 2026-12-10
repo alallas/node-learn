@@ -14,6 +14,7 @@ const CONTENT_TYPE_STRATEGY = {
         serialization: (payload) => payload,
         deserialization: (data) => data
     },
+    // 带文件的form表单或者new FormData的请求头
     'formData': {
         contentType: 'multipart/form-data',
         serialization: (payload) => payload,
@@ -62,6 +63,9 @@ const CONTENT_TYPE_STRATEGY = {
             return finalData
         }
     }
+    // 除此之外还有一个类型是application/x-www-form-urlencoded。
+    // 这是form标签原生请求默认的请求头（提交按钮的type为submit，请求当前域名+action的url，比如<form method="POST" action="/login">）
+    // body的数据格式是：user=x&pass=y的类型，等同于new URLSearchParams({ user: 'x', pass: 'y' })
 }
 
 const CONTENT_TYPE_STRATEGY_DE = {}

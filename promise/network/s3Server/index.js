@@ -94,7 +94,10 @@ class S3Server {
 
     // 创建一个transform的流，在上传文件的过程中，把hash和size计算出来，mtime是上传完毕后用fs.stat算
     createMeter() {
-        const hash = crypto.createHmac('sha256', 'zyl')
+        // Q：createHmac和createHash的区别是什么？
+        // A：createHmac可以支持第二参数传入密钥，createHash不支持密钥，只由内容决定。
+        //    两者的写法一样，都是新建一个hash实例出来之后，随着文件流update文件chunk，最后结束digest想要的编码格式
+        const hash = crypto.createHash('sha256')
         let size = 0
         // 1、创造一个transform的实例（写法等同于新建一个myTransform类里面写_transform，这里直接改变Transform父类的transform方法）
         const meter = new stream.Transform({

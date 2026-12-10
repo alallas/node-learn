@@ -120,19 +120,20 @@ function uploadFile(file, urlStr, onProgress) {
 
 let uploadedArticleKey = null
 
-article.addEventListener('change', async (e) => {
+document.getElementById('article').addEventListener('change', async (e) => {
+    e.preventDefault()
     try {
         const file = e.target.files[0]
         console.log('====', e.target.files)
 
-        // 获取预签名
+        // 1、获取预签名
         // 定义好返回的数据是：{ s3Key, uploadUrl: `http://localhost:3002/upload?key=${s3Key}` }
         const { data: preLoadData } = await myFetch('http://localhost:3001/getUploadKey', 'POST', {
             name: file.name,
             size: file.size
         })
 
-        // 向s3上传文件
+        // 2、向s3上传文件
         // 定义好返回的数据是：{ key, size, hash, mtime }
         const { data: uploadedData } = await uploadFile(file, preLoadData.uploadUrl, (percent) => {
             document.querySelector('.progress').style.width = `${percent}%`
@@ -147,7 +148,9 @@ article.addEventListener('change', async (e) => {
     }
 })
 
-btn.addEventListener('click', async (e) => {
+document.getElementById('btnSubmit').addEventListener('click', async (e) => {
+    // 阻止浏览器的默认行为，比如表单提交后整个页面刷新等
+    e.preventDefault()
     try {
         const articleDisciplineValue = document.getElementById('articleDiscipline').value
         const articleCoreContentValue = document.getElementById('articleCoreContent').value
@@ -157,10 +160,19 @@ btn.addEventListener('click', async (e) => {
             form.append('articleCoreContent', articleCoreContentValue)
             form.append('articleKey', uploadedArticleKey)
 
+            // 1、向后端提交表单数据
             // 返回的数据格式是:{articleDiscipline, articleCoreContent, articleName}
             const { data } = await myFetch('http://localhost:3001/createArticle', 'POST', form, CONTENT_TYPE_STRATEGY['default'])
-            alart(`提交成功，文章名字为：${data.articleName}，文章学科分类为：${data.articleDiscipline}，文章主要内容为：${data.articleCoreContent}`)
+            alert(`提交成功，文章名字为：${data.articleName}，文章学科分类为：${data.articleDiscipline}，文章主要内容为：${data.articleCoreContent}`)
 
+            // 2、清空表单的值
+            // 输入框的值清空
+            document.getElementById('articleForm').reset()
+            // 内存里的 key 清空
+            uploadedArticleKey = null
+            // 界面上的反馈清空
+            document.querySelector('.progress').style.width = '0%'
+            document.querySelector('.fileContent').textContent = ''
         }
     } catch (err) {
         console.log('表单提交出错', err)

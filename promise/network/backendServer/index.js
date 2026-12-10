@@ -6,7 +6,7 @@ const ArticleData = require('./findArticleData.js')
 const { findContentTypeStrategy, sendErrorToClient, sendDataToClient } = require('./utils/netUtil.js')
 const parseRequestParam = require('./utils/parseRequestParam.js')
 const cors = require('./utils/cors.js')
-const { fetchGet } = require('./utils/fetch.js')
+const { fetchGetJson } = require('./utils/fetch.js')
 
 class backendServer {
     constructor(options) {
@@ -104,7 +104,7 @@ class backendServer {
             const { articleDiscipline, articleCoreContent, articleKey } = reqParam
 
             // 先去向s3求证：文件是否确实上传了，且拿回hash/mtime/size存在自己的数据库
-            const { data: fileMetaData } = await fetchGet('http://localhost:3002/getMetaDataByKey?key=' + articleKey)
+            const { data: fileMetaData } = await fetchGetJson('http://localhost:3002/getMetaDataByKey?key=' + articleKey)
             const file = this.fileData.findFileByS3Key(articleKey)
             await this.fileData.modifyData({ id: file.id, updatedAt: fileMetaData.mtime, size: fileMetaData.size, hash: fileMetaData.hash, status: 'confirmed' })
 

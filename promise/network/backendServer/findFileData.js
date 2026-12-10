@@ -20,13 +20,14 @@ class FileData {
     findFileByS3Key(key) {
         if (key === null || key === undefined) return null
 
+        let targetFile = null
         const allFiles = Object.values(db)
         allFiles.forEach((i) => {
             if (i.s3Key === key) {
-                return i
+                targetFile = i
             }
         })
-        return null
+        return targetFile
     }
 
     // 根据id找到这个文件的孩子（已确认落库的）
@@ -83,22 +84,23 @@ class FileData {
 
     // 修改一条数据
     async modifyData(data) {
-        if (!data.id) throw new Error('没有id不允许修改数据')
-        if (!db[data.id]) throw new Error('没有找到这条数据')
-        const oldData = db[data.id]
+        const id = data.id
+        if (!id) throw new Error('没有id不允许修改数据')
+        if (!db[id]) throw new Error('没有找到这条数据')
+        const oldData = db[id]
 
-        db[data.id] = {
-            name: data.name ?? oldData.name,
-            parentId: data.parentId ?? oldData.parentId,
-            isDir: data.isDir ?? oldData.isDir,
-            s3Key: data.s3Key ?? oldData.s3Key,
-            mimeType: data.mimeType ?? oldData.mimeType,
-            size: data.size ?? oldData.size,
-            hash: data.hash ?? oldData.hash,
-            status: data.status ?? oldData.status,
-            createdAt: data.createdAt ?? oldData.createdAt,
-            updatedAt: data.updatedAt ?? oldData.updatedAt,
-        }
+        db[id].id = id ?? oldData.id
+        db[id].name = data.name ?? oldData.name
+        db[id].parentId = data.parentId ?? oldData.parentId
+        db[id].isDir = data.isDir ?? oldData.isDir
+        db[id].s3Key = data.s3Key ?? oldData.s3Key
+        db[id].mimeType = data.mimeType ?? oldData.mimeType
+        db[id].size = data.size ?? oldData.size
+        db[id].hash = data.hash ?? oldData.hash
+        db[id].status = data.status ?? oldData.status
+        db[id].createdAt = data.createdAt ?? oldData.createdAt
+        db[id].updatedAt = data.updatedAt ?? oldData.updatedAt
+
         await fs_sync.writeFile(path.join(__dirname, dbPathStr), JSON.stringify(db))
     }
 }

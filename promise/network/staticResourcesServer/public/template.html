@@ -11,22 +11,38 @@
 <body>
     <div class="container">
         <div class="left">
-            <ul>
-                <%dirs.forEach(dir=>{%>
-                    <!-- a的target属性的意思是【把这个链接的响应加载到哪个iframe里】 -->
-                    <li><a href="<%=dir.url%>" target="<%=dir.target%>"><%=dir.name%></a></li>
-                <%})%>
-            </ul>
+            <% if (dirs.length> 0) { %>
+                <ul>
+                    <%dirs.forEach(dir=>{%>
+                        <!-- a的target属性的意思是【把这个链接的响应加载到哪个iframe里】 -->
+                        <li><a href="<%=dir.url%>" target="<%=dir.target%>">
+                                <%=dir.name%>
+                            </a></li>
+                        <%})%>
+                </ul>
+                <% } else { %>
+                    <div>暂无数据</div>
+                    <% } %>
         </div>
         <div class="right"><iframe name="<%=iframeName%>"></iframe></div>
 
-        <input type="text" name="articleDiscipline" id="articleDiscipline" placeholder="请输入文章学科分类" />
-        <input type="text" name="articleCoreContent" id="articleCoreContent" placeholder="请输入文章核心内容" />
-        <input type="file" name="article" id="article" />
-        <div class="fileInfo"><div class="progress">上传进度</div><div class="fileContent"></div></div>
-        <button id="btn">提交</button>
+        <form id="articleForm">
+            <input type="text" name="articleDiscipline" id="articleDiscipline" placeholder="请输入文章学科分类" />
+            <input type="text" name="articleCoreContent" id="articleCoreContent" placeholder="请输入文章核心内容" />
+            <input type="file" name="article" id="article" />
+            <div class="fileInfo">
+                <div class="progress">上传进度</div>
+                <div class="fileContent"></div>
+            </div>
+            <!-- form里面的按钮默认type是submit，会自动用get请求form的url属性值，然后整页刷新
+             除非preventDefault，否则这里用button的属性，把提交行为用js自己接管 -->
+            <button id="btnSubmit" type="button">提交</button>
+            <button id="btnReset" type="reset">重置</button>
+        </form>
+
     </div>
 
     <script src="/template.js"></script>
 </body>
+
 </html>

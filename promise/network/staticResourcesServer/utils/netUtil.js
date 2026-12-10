@@ -1,4 +1,4 @@
-const { CONTENT_TYPE_STRATEGY_DE, CONTENT_TYPE_STRATEGY } = require('./contentTypeStrategy.js')
+const { CONTENT_TYPE_STRATEGY } = require('./contentTypeStrategy.js')
 
 function sendDataToClient(resToSentClient, payload, typeStrategy = CONTENT_TYPE_STRATEGY['json']) {
     const data = typeStrategy.serialization(payload)
@@ -20,13 +20,7 @@ function sendErrorToClient(resToSentClient, errMsg = '出错了', statusCode = 4
     }
 }
 
-function findContentTypeStrategy(headers) {
-    const contentTypeOfParam = headers['content-type']
-    return CONTENT_TYPE_STRATEGY_DE[contentTypeOfParam]
-}
-
 module.exports = {
     sendDataToClient,
-    sendErrorToClient,
-    findContentTypeStrategy
+    sendErrorToClient
 }

@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Document</title>
+</head>
+
+<body>
+    <div>hello</div>
+    <script src="./template1.js"></script>
+    <!-- 这里用./去找是因为这里的.表示当前的域名,实际请求的路径是localhost:3000拼上这个path -->
+    <!-- 在静态服务器,会用public1和public2两个目录拼上path去找文件,如果这里写../public2/template2.js,那么到了静态服务器就会拼成/public2/public2/template2.js -->
+    <script src="./template2.js"></script>
+</body>
+
+</html>

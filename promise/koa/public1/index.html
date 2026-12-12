@@ -8,9 +8,34 @@
 
 <body>
     <div>hello</div>
+    <form action="/user/add" method="post" name="userForm">
+        <input type="text" name="username" placeholder="username">
+        <input type="password" name="password" placeholder="password">
+        <button>submit</button>
+    </form>
+
+    <form action="/user/delete" method="post" name="userForm">
+        <input type="text" name="username" placeholder="username">
+        <input type="password" name="password" placeholder="password">
+        <button>submit</button>
+    </form>
+
+    <form action="/user/update" method="post" name="userForm">
+        <input type="text" name="username" placeholder="username">
+        <input type="password" name="password" placeholder="password">
+        <button>submit</button>
+    </form>
+
+
+    <!-- html找src文件的三种情况: -->
+    <!-- 1. http开头,直接用 -->
+    <!-- 2. /开头的路径,用当前的host+整个路径 -->
+    <!-- 3. 其他开头的路径(./app.js或app.js或../app.js), 这里的.是相当于当前访问的域名而言, ./表示当前域名的上一级(也即是当前文件或文件夹的父文件夹), ../表示当前域名的上两级 -->
+    <!-- 例如: 如果当前的url是localhost:3000/public1/index.html,那么就用当前域名的上一级拼上这个path, 即localhost:3000/public1/template1.js -->
     <script src="./template1.js"></script>
-    <!-- 这里用./去找是因为这里的.表示当前的域名,实际请求的路径是localhost:3000拼上这个path -->
-    <!-- 在静态服务器,会用public1和public2两个目录拼上path去找文件,如果这里写../public2/template2.js,那么到了静态服务器就会拼成/public2/public2/template2.js -->
+    <!-- 在静态服务器,会用public1和public2两个目录拼上path去找文件 -->
+    <!-- 如果这里写../public2/template2.js,(当前在localhost:3000/public1/index.html的路径下),请求路径就是localhost:3000/public2/template2.js -->
+    <!-- 那么到了静态服务器就会拼成/public1/public2/template2.js或者/public2/public2/template2.js -->
     <script src="./template2.js"></script>
 </body>
 

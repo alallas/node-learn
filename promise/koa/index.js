@@ -1,6 +1,8 @@
 const path = require('path')
 const Koa = require('./src/application.js')
 const static = require('./middlewares/static.js')
+const Router = require('./middlewares/router.js')
+const reqBodyParser = require('./middlewares/reqBodyParser.js')
 
 // 1、每一个中间件都会有ctx和next的入参：
 // （1）next等同于cb，内部会调用调度器方法，调度下一个中间件继续执行
@@ -19,11 +21,15 @@ const static = require('./middlewares/static.js')
 // （3）每次请求都各自再扩展一个对象，通过【子对象.__proto__ = 父对象】或者是【子对象的构造函数.protoType = 父对象】
 
 const koa = new Koa()
+const router = new Router()
 
-koa.use(async(ctx, next) => {
+koa.use(async (ctx, next) => {
+    const startTime = Date.now()
     console.log('第一个中间件一定会执行！')
     await next()
     console.log('所有中间件执行完毕了！')
+    const endTime = Date.now()
+    console.log('请求间隔为:', endTime - startTime, 'ms')
 })
 
 // ==================================1、返回静态资源（静态资源服务器）==================================
@@ -35,10 +41,36 @@ koa.use(static(path.join(__dirname, '/public2')))
 
 // ==================================2、处理接口逻辑（后端服务器）==================================
 // 接着页面挂载之后才有请求或交互后才有请求
-koa.use((ctx, next) => {
+
+// (1) 解析请求参数
+koa.use(reqBodyParser())
+
+
+// (2) 匹配接口路由，执行业务逻辑
+
+// 如果是一般的写法,就要在一个或多个中间件写 if(ctx.pathname === 'xxx') {}, 这样很不优雅,
+// 我们可以用router来解决,本质上也是发布订阅, 一个接口一个订阅函数
+
+// 订阅好所有的接口
+router.get('/user/add', async (ctx, next) => {
+    ctx.set('Content-Type', 'text/plain;charset=utf-8')
+    ctx.body = '/user/add' + '请求参数为:' + ctx.request.body
+})
+router.get('/user/add', async (ctx, next) => {
+    ctx.set('Content-Type', 'text/plain;charset=utf-8')
+    ctx.body = '/user/add2' + '请求参数为:' + ctx.request.body
+})
+router.get('/user/delete', async (ctx, next) => {
+    ctx.set('Content-Type', 'text/plain;charset=utf-8')
+    ctx.body = '/user/delete' + '请求参数为:' + ctx.request.body
+})
+router.get('/user/update', async (ctx, next) => {
+    ctx.set('Content-Type', 'text/plain;charset=utf-8')
+    ctx.body = '/user/update' + '请求参数为:' + ctx.request.body
 })
 
-
+// 放入中间件，内部自动会做匹配逻辑
+koa.use(router.routes())
 
 
 // 内部同时createServer和listen

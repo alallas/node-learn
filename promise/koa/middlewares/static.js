@@ -9,9 +9,8 @@ const path = require('path')
 const mime = require('mime')
 
 function static(parentPath) {
-    return async function (ctx, next) {
+    return async (ctx, next) => {
         let filePath = path.join(parentPath, ctx.pathname)
-        console.log('====', filePath)
         try {
             // 如果该资源找到了，那就不用往下了，不调用next
             // （如果是接口调用，pathname是接口的路由，public文件夹下没有对应接口文件的，stat会报错）

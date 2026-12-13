@@ -22,14 +22,14 @@ function sendErrorToClient(resToSentClient, errMsg = '出错了', statusCode = 4
 
 function splitHeader(headers) {
     let contentTypeOfParam = headers['content-type']
-    if (contentTypeOfParam.includes(';')) {
+    if (contentTypeOfParam && contentTypeOfParam.includes(';')) {
         contentTypeOfParam = contentTypeOfParam.split(';')[0]
     }
     return contentTypeOfParam
 }
 
 function findContentTypeStrategy(headers) {
-    const contentTypeOfParam = splitHeader(headers)
+    const contentTypeOfParam = splitHeader(headers) || CONTENT_TYPE_STRATEGY['json'].contentType
     return CONTENT_TYPE_STRATEGY_DE[contentTypeOfParam]
 }
 

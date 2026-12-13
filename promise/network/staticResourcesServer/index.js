@@ -5,7 +5,7 @@ const zlib = require('zlib')
 const fs_sync = require('fs').promises
 const fs = require('fs')
 const path = require('path')
-const { fetchJson } = require('./utils/fetch.js')
+const createApi = require('./utils/api.js')
 const { errorHtml, templateHtml } = require('./utils/templateHtml.js')
 const { sendErrorToClient, sendDataToClient } = require('./utils/netUtil.js')
 const forwardStream = require('./utils/forwardStream.js')
@@ -37,9 +37,9 @@ class staticResourcesServer {
     }
 
     // 返回首页html
-    async sendHomePage(resToSentClient) {
+    async sendHomePage(resToSentClient, api) {
         try {
-            const { code, data } = await fetchJson('http://localhost:3001/getFileInfo', { id: null, getFirstParent: true })
+            const { code, data } = await api.getFileInfo({ id: null, getFirstParent: true })
             if (code !== 200) {
                 // 如果出错了，返回出错的html
                 this.sendErrorHtml(resToSentClient)
@@ -54,11 +54,11 @@ class staticResourcesServer {
     }
 
     // 处理文件系统的渲染逻辑
-    async handleFileSystemResponse(reqFromClient, resToSentClient, idInUrl) {
+    async handleFileSystemResponse(reqFromClient, resToSentClient, api, idInUrl) {
         // 向后端服务器请求文件信息-》如果是文件夹就直接返回html渲染/如果是文件就向s3服务器发起请求
         // 这个请求约定的出参的格式是, {code: xx, data: {id, name, s3Key, mimeType, hash, updatedAt, isDir, children:[{id, name, isDir}]}, error: null}
         try {
-            const { code, data } = await fetchJson('http://localhost:3001/getFileInfo', { id: idInUrl, getFirstParent: null })
+            const { code, data } = await api.getFileInfo({ id: idInUrl, getFirstParent: null })
             if (code !== 200) {
                 // （1）如果出错了，返回出错的html
                 this.sendErrorHtml(resToSentClient)
@@ -144,6 +144,18 @@ class staticResourcesServer {
             }
         } catch (err) {
             console.log('向s3转发流失败：', err)
+        }
+    }
+
+    // 请求一个种cookie的接口
+    async checkAuth(api) {
+        try {
+            // 请求服务器的种cookie的接口
+            // data是{auth: true}，不需要判断code，fetchGetJson里面已经判断好了
+            const { data } = await api.getAuthCookie()
+            return data.auth || false
+        } catch (err) {
+            return false
         }
     }
 
@@ -234,19 +246,29 @@ class staticResourcesServer {
         // 解析请求路径
         const url = new URL(reqFromClient.url, `http://${reqFromClient.headers.host}`)
 
-        // 处理静态资源
+        // ===============1、处理静态资源===============
         const hasStaticResources = await this.checkStaticResources(url.pathname)
         if (hasStaticResources) {
             return this.sendStaticResources(resToSentClient, url.pathname)
         }
 
-        // 处理文件系统的请求
+
+        // ===============2、中间层服务器，类似ssr的服务器===============
+        // (1)先调用鉴权接口，如果啥也没有不能访问！
+        // 这里的鉴权接口会给浏览器种cookie
+        const passAuth = await this.checkAuth()
+        if (!passAuth) {
+            return this.sendErrorHtml(resToSentClient)
+        }
+        
+        // (2)处理文件系统的请求
+        const api = createApi(reqFromClient)
         const idInUrl = url.searchParams.get('id')
         if (idInUrl) {
-            this.handleFileSystemResponse(reqFromClient, resToSentClient, idInUrl)
+            this.handleFileSystemResponse(reqFromClient, resToSentClient, api, idInUrl)
         } else {
             // 如果不是请求静态资源，也没有id，只能猜测是请求主页，返回顶层文件夹
-            this.sendHomePage(resToSentClient)
+            this.sendHomePage(resToSentClient, api)
         }
     }
 

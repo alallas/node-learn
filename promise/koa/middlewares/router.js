@@ -39,6 +39,7 @@ class Router {
             const middlewares = this.routesMap[pathname]
             if (middlewares && middlewares.length) {
                 // 直接执行这个函数就行，整个路由中间件执行完毕之后，compose内部会自动调用next
+                // 记得必须await，compose返回的是promise，不await的话，内部创立promise后，后续中间件直接开始执行了
                 await this.compose(middlewares, ctx, next)
             } else {
                 await next()

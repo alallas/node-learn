@@ -6,13 +6,18 @@ const ArticleData = require('./findArticleData.js')
 const { findContentTypeStrategy, sendErrorToClient, sendDataToClient } = require('./utils/netUtil.js')
 const parseRequestParam = require('./utils/parseRequestParam.js')
 const cors = require('./utils/cors.js')
-const { fetchGetJson } = require('./utils/fetch.js')
+const { getMetaDataByKey } = require('./utils/api.js')
+const { generateSetCookie, setSession, getCookie } = require('./utils/cookie.js')
 
 class backendServer {
     constructor(options) {
         this.port = options.port
         this.fileData = new FileData()
         this.articleData = new ArticleData()
+        // session本质上是一个对象（或数据库），键值对存储数据，key是给浏览器种的cookie值
+        this.sessions = {}
+        // 用于给cookie加密
+        this.signKey = 'zyl'
     }
 
     // 统一返回的文件数据
@@ -27,6 +32,44 @@ class backendServer {
             isDir: file ? file.isDir : null,
             children: children ? children.map(i => ({ id: i.id, name: i.name, isDir: i.isDir })) : null
         }
+    }
+
+    // 给浏览器setCookie用，其他服务端(非浏览器或静态服务器)不需要调用这个接口
+    handleGetAuthCookie(resToSentClient) {
+        const setCookie = generateSetCookie(resToSentClient, this.signKey)
+        // 1、普通的cookie
+        setCookie('name', 'zhangsan', { maxAge: 20 })
+        // 2、安全的cookie
+        setCookie('pwd', '123', { httpOnly: true, signed: true, maxAge: 120 })
+        // 2、更安全的cookie（发送的cookie不是敏感的数据，只是一个id，把id和对应的敏感数据放入session存储）
+        // 后续校验的时候，拿到cookie的id，找到session里面对应的值进行校验就行
+        const userId = crypto.randomUUID()
+        setSession(this.sessions, userId, Date.now() + 120000)
+        setCookie('userId', userId, { httpOnly: true, signed: true, maxAge: 120 })
+
+        // 种cookie的接口也需要给一个反馈
+        sendDataToClient(resToSentClient, { auth: true })
+    }
+
+    // 检查cookie是否正确
+    checkCookie(reqFromClient) {
+        // 1、看能不能拿到这个cookie
+        const cookie = getCookie('userId', reqFromClient, { signKey: this.signKey, signed: true })
+        if (!cookie) return false
+
+        // 2、看sessions里面有没有这个id对应的值
+        const session = this.sessions[cookie]
+        if (!session) return false
+
+        // 3、看是否过期
+        if (Date.now() > session.expiresAt) {
+            delete this.sessions[cookie]
+            return false
+        }
+
+        // 4、放到本次请求对象上，后续业务用
+        reqFromClient.userId = session.id
+        return true
     }
 
     // 获取文件信息或文件列表
@@ -104,7 +147,7 @@ class backendServer {
             const { articleDiscipline, articleCoreContent, articleKey } = reqParam
 
             // 先去向s3求证：文件是否确实上传了，且拿回hash/mtime/size存在自己的数据库
-            const { data: fileMetaData } = await fetchGetJson('http://localhost:3002/getMetaDataByKey?key=' + articleKey)
+            const { data: fileMetaData } = await getMetaDataByKey({ key: articleKey })
             const file = this.fileData.findFileByS3Key(articleKey)
             await this.fileData.modifyData({ id: file.id, updatedAt: fileMetaData.mtime, size: fileMetaData.size, hash: fileMetaData.hash, status: 'confirmed' })
 
@@ -112,11 +155,22 @@ class backendServer {
             this.articleData.addData({ articleDiscipline, articleCoreContent, id: file.id })
 
             // 返回数据
-            sendDataToClient(resToSentClient, {articleDiscipline, articleCoreContent, articleName: file.name})
+            sendDataToClient(resToSentClient, { articleDiscipline, articleCoreContent, articleName: file.name })
         } catch (err) {
             console.error(err)
             sendErrorToClient(resToSentClient, err.message)
         }
+    }
+
+    // 解析请求参数
+    async parseAndSerializeRequestParam(reqFromClient) {
+        if (reqFromClient.method !== 'GET') {
+            const data = await parseRequestParam(reqFromClient)
+            // 按照请求头的类型解析参数，把参数解析成对象（如果是表格或url的参数形式，也把他们解析成对象）
+            const typeStrategy = findContentTypeStrategy(reqFromClient.headers)
+            return typeStrategy.deserialization(data, reqFromClient.headers)
+        }
+        return null
     }
 
     async handleRequest(reqFromClient, resToSentClient) {
@@ -127,14 +181,15 @@ class backendServer {
 
             // 处理请求参数
             const url = new URL(reqFromClient.url, `http://${reqFromClient.headers.host}`)
-            const data = await parseRequestParam(reqFromClient)
-            // 按照请求头的类型解析参数，把参数解析成对象（如果是表格或url的参数形式，也把他们解析成对象）
-            const typeStrategy = findContentTypeStrategy(reqFromClient.headers)
-            const reqParam = typeStrategy.deserialization(data, reqFromClient.headers)
+            const reqParam = await this.parseAndSerializeRequestParam(reqFromClient)
 
             // 根据路由分发
-            if (url.pathname === '/getFileInfo') {
-                this.handleGetFileInfo(reqParam, resToSentClient)
+            if (url.pathname === '/getAuthCookie') {
+                this.handleGetAuthCookie(resToSentClient)
+            } else if (url.pathname === '/getFileInfo') {
+                // 只有这个接口需要校验cookie
+                if (!this.checkCookie(reqFromClient)) return sendErrorToClient(resToSentClient, '鉴权失败', 403)
+                this.handleGetFileInfo(reqParam, reqFromClient, resToSentClient)
             } else if (url.pathname === '/getUploadKey') {
                 this.handleCreateUploadKey(reqParam, resToSentClient)
             } else if (url.pathname === '/createArticle') {

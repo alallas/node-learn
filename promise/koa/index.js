@@ -55,7 +55,9 @@ koa.use(reqBodyParser())
 router.get('/user/add', async (ctx, next) => {
     ctx.set('Content-Type', 'text/plain;charset=utf-8')
     ctx.body = '/user/add' + '请求参数为:' + ctx.request.body
+    await next()
 })
+// 我这里虽然用一个接口订阅了两次，但是上一次如果没有写next，那么第二个订阅函数不会被执行，页面显示的是第一个订阅函数的信息
 router.get('/user/add', async (ctx, next) => {
     ctx.set('Content-Type', 'text/plain;charset=utf-8')
     ctx.body = '/user/add2' + '请求参数为:' + ctx.request.body

@@ -2,8 +2,7 @@
 function formatCookie(cookieList) {
     const formatCookieList = []
     cookieList.forEach((cookie) => {
-        const firstSep = cookie.indexOf(';')
-        const keyValue = cookie.substring(0, firstSep)
+        const keyValue = cookie.split('; ')[0]
         formatCookieList.push(keyValue)
     })
     return formatCookieList.join('; ')

@@ -35,7 +35,7 @@ class backendServer {
     }
 
     // 给浏览器setCookie用，其他服务端(非浏览器或静态服务器)不需要调用这个接口
-    handleSetAuthCookie(resToSentClient) {
+    handleSetAuthCookie(reqFromClient, resToSentClient) {
         // 如果已经有cookie就不再继续签发了
         if (this.checkCookie(reqFromClient)) return sendDataToClient(resToSentClient, { auth: true })
 
@@ -48,9 +48,9 @@ class backendServer {
         // 2、更安全的cookie（发送的cookie不是敏感的数据，只是一个id，把id和对应的敏感数据放入session存储）
         // 后续校验的时候，拿到cookie的id，找到session里面对应的值进行校验就行
         const userId = crypto.randomUUID()
-        const maxAge = 120000
-        setSession(this.sessions, userId, Date.now() + (maxAge * 1000))
-        setCookie('userId', userId, { httpOnly: true, signed: true, maxAge: maxAge })
+        const maxAge_ms = 120000000
+        setSession(this.sessions, userId, Date.now() + (maxAge_ms))
+        setCookie('userId', userId, { httpOnly: true, signed: true, maxAge: maxAge_ms / 1000 })
 
         // 种cookie的接口也需要给一个反馈
         sendDataToClient(resToSentClient, { auth: true })

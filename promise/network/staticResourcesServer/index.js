@@ -26,6 +26,7 @@ class staticResourcesServer {
             if (!state.isDirectory()) return true
             return false
         } catch (err) {
+            console.error(err)
             return false
         }
     }
@@ -48,7 +49,7 @@ class staticResourcesServer {
                 this.sendDirectoryHtml(resToSentClient, data)
             }
         } catch (err) {
-            console.log('静态服务器返回home页报错：', err)
+            console.error('静态服务器返回home页报错：', err)
             sendErrorToClient(resToSentClient, err.message)
         }
     }
@@ -73,7 +74,7 @@ class staticResourcesServer {
 
             }
         } catch (err) {
-            console.log('静态服务器处理文件系统报错：', err)
+            console.error('静态服务器处理文件系统报错：', err)
             sendErrorToClient(resToSentClient, err.message)
         }
     }
@@ -143,7 +144,7 @@ class staticResourcesServer {
                 }
             }
         } catch (err) {
-            console.log('向s3转发流失败：', err)
+            console.error('向s3转发流失败：', err)
         }
     }
 
@@ -155,6 +156,7 @@ class staticResourcesServer {
             const { data } = await api.getAuthCookie()
             return data.auth || false
         } catch (err) {
+            console.error(err)
             return false
         }
     }
@@ -214,7 +216,7 @@ class staticResourcesServer {
             // 10s后，浏览器向服务器发起请求，服务器对两个响应头做判断，要么返回新的文件，要么返回304让浏览器继续从缓存里面拿数据
             // 接着进入下一个10s的强制缓存周期
         } catch (err) {
-            console.log('静态资源服务器在设置缓存的过程中报错：', err)
+            console.error('静态资源服务器在设置缓存的过程中报错：', err)
         }
     }
 

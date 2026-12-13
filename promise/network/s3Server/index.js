@@ -81,6 +81,7 @@ class S3Server {
                 await this.metaData.addMetaData(data)
                 sendDataToClient(resToSentClient, data)
             } catch (err) {
+                console.error(err)
                 sendErrorToClient(resToSentClient, '计算文件元数据出错')
             }
         })

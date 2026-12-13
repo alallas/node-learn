@@ -110,6 +110,7 @@ class backendServer {
                 sendErrorToClient(resToSentClient, '传参有误')
             }
         } catch (err) {
+            console.error(err)
             sendErrorToClient(resToSentClient, err.message)
         }
     }

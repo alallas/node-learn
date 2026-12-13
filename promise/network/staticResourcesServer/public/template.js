@@ -148,7 +148,7 @@ document.getElementById('article').addEventListener('change', async (e) => {
         uploadedArticleKey = preLoadData.s3Key
 
     } catch (err) {
-        console.log('文件上传出错', err)
+        console.error('文件上传出错', err)
     }
 })
 
@@ -179,7 +179,7 @@ document.getElementById('btnSubmit').addEventListener('click', async (e) => {
             document.querySelector('.fileContent').textContent = ''
         }
     } catch (err) {
-        console.log('表单提交出错', err)
+        console.error('表单提交出错', err)
     }
 })
 

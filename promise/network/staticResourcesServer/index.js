@@ -6,6 +6,7 @@ const fs_sync = require('fs').promises
 const fs = require('fs')
 const path = require('path')
 const createApi = require('./utils/api.js')
+const { formatCookie } = require('./utils/cookie.js')
 const { errorHtml, templateHtml } = require('./utils/templateHtml.js')
 const { sendErrorToClient, sendDataToClient } = require('./utils/netUtil.js')
 const forwardStream = require('./utils/forwardStream.js')
@@ -26,7 +27,6 @@ class staticResourcesServer {
             if (!state.isDirectory()) return true
             return false
         } catch (err) {
-            console.error(err)
             return false
         }
     }
@@ -149,11 +149,21 @@ class staticResourcesServer {
     }
 
     // 请求一个种cookie的接口
-    async checkAuth(api) {
+    async checkAuth(reqFromClient, resToSentClient, api) {
         try {
             // 请求服务器的种cookie的接口
+            const { data, headers } = await api.getAuthCookie()
+
+            // 【set-cookie的header透传在这里！】
+            if (headers['set-cookie']) {
+                // 后端服务器的响应头有Set-Cookie，在中间层服务器这里把她透传给浏览器
+                resToSentClient.setHeader('Set-Cookie', headers['set-cookie'])
+                // 同时立刻把当前请求的headers的cookie改了，这样后续继续调用其他接口能够拿到最新的cookie请求头
+                // （因为整个请求没到浏览器，浏览器就不会改请求头，这里是在模仿浏览器已经设置好了cookie并随请求发送）
+                reqFromClient.headers.cookie = formatCookie(headers['set-cookie'])
+            }
+
             // data是{auth: true}，不需要判断code，fetchGetJson里面已经判断好了
-            const { data } = await api.getAuthCookie()
             return data.auth || false
         } catch (err) {
             console.error(err)
@@ -256,15 +266,17 @@ class staticResourcesServer {
 
 
         // ===============2、中间层服务器，类似ssr的服务器===============
+        // 【cookie的header透传在这里！】先把注入过cookie的请求api拿到
+        const api = createApi(reqFromClient)
+
         // (1)先调用鉴权接口，如果啥也没有不能访问！
         // 这里的鉴权接口会给浏览器种cookie
-        const passAuth = await this.checkAuth()
+        const passAuth = await this.checkAuth(reqFromClient, resToSentClient, api)
         if (!passAuth) {
             return this.sendErrorHtml(resToSentClient)
         }
-        
+
         // (2)处理文件系统的请求
-        const api = createApi(reqFromClient)
         const idInUrl = url.searchParams.get('id')
         if (idInUrl) {
             this.handleFileSystemResponse(reqFromClient, resToSentClient, api, idInUrl)

@@ -10,16 +10,20 @@ function getUrl(port, pathname) {
 // 另外因为本服务器是静态+中间层服务器，需要【透传浏览器的cookie】给后端/s3服务器。
 // 每个请求都需要createApi，因为每次请求的cookie都不一样
 function createApi(reqFromClient) {
-    const cookie = reqFromClient.headers.cookie
-    const options = {
-        extraHeaders: cookie ? { cookie } : {}
-    }
+    // cookie的获取不要写在闭包里面，否则：
+    // 假设先执行A后执行B，A对reqFromClient.headers.cookie做了修改，B正好用到改后的cookie，但是访问的却是旧值（闭包生成的那一刻的值）
     return {
         getFileInfo: (payload) => {
-            return post(getUrl(3001, '/getFileInfo'), payload, options)
+            const cookie = reqFromClient.headers.cookie
+            return post(getUrl(3001, '/getFileInfo'), payload, {
+                extraHeaders: cookie ? { cookie } : {}
+            })
         },
         getAuthCookie: () => {
-            return get(getUrl(3001, '/getAuthCookie'), null, options)
+            const cookie = reqFromClient.headers.cookie
+            return get(getUrl(3001, '/getAuthCookie'), null, {
+                extraHeaders: cookie ? { cookie } : {}
+            })
         },
     }
 }

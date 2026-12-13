@@ -35,17 +35,22 @@ class backendServer {
     }
 
     // 给浏览器setCookie用，其他服务端(非浏览器或静态服务器)不需要调用这个接口
-    handleGetAuthCookie(resToSentClient) {
+    handleSetAuthCookie(resToSentClient) {
+        // 如果已经有cookie就不再继续签发了
+        if (this.checkCookie(reqFromClient)) return sendDataToClient(resToSentClient, { auth: true })
+
+        // 没有cookie才走下面的签发流程
         const setCookie = generateSetCookie(resToSentClient, this.signKey)
         // 1、普通的cookie
         setCookie('name', 'zhangsan', { maxAge: 20 })
         // 2、安全的cookie
-        setCookie('pwd', '123', { httpOnly: true, signed: true, maxAge: 120 })
+        setCookie('pwd', '123', { httpOnly: true, signed: true, maxAge: 120000 })
         // 2、更安全的cookie（发送的cookie不是敏感的数据，只是一个id，把id和对应的敏感数据放入session存储）
         // 后续校验的时候，拿到cookie的id，找到session里面对应的值进行校验就行
         const userId = crypto.randomUUID()
-        setSession(this.sessions, userId, Date.now() + 120000)
-        setCookie('userId', userId, { httpOnly: true, signed: true, maxAge: 120 })
+        const maxAge = 120000
+        setSession(this.sessions, userId, Date.now() + (maxAge * 1000))
+        setCookie('userId', userId, { httpOnly: true, signed: true, maxAge: maxAge })
 
         // 种cookie的接口也需要给一个反馈
         sendDataToClient(resToSentClient, { auth: true })
@@ -186,11 +191,11 @@ class backendServer {
 
             // 根据路由分发
             if (url.pathname === '/getAuthCookie') {
-                this.handleGetAuthCookie(resToSentClient)
+                this.handleSetAuthCookie(reqFromClient, resToSentClient)
             } else if (url.pathname === '/getFileInfo') {
                 // 只有这个接口需要校验cookie
                 if (!this.checkCookie(reqFromClient)) return sendErrorToClient(resToSentClient, '鉴权失败', 403)
-                this.handleGetFileInfo(reqParam, reqFromClient, resToSentClient)
+                this.handleGetFileInfo(reqParam, resToSentClient)
             } else if (url.pathname === '/getUploadKey') {
                 this.handleCreateUploadKey(reqParam, resToSentClient)
             } else if (url.pathname === '/createArticle') {

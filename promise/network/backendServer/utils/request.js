@@ -2,7 +2,7 @@ const querystring = require('querystring')
 const http = require('http')
 const { CONTENT_TYPE_STRATEGY } = require('./contentTypeStrategy.js')
 
-// 固定返回的数据格式是：{code: xxx, data: {}/[], error: xxx}
+// 固定返回的数据格式是：{code: xxx, data: {}/[], error: xxx, headers: {}}
 function request(options) {
     const {
         method,
@@ -53,12 +53,14 @@ function request(options) {
 
                     // 返回最后的数据
                     resolve({
+                        headers: resFromServer.headers,
                         code: resFromServer.statusCode,
                         error: null,
                         data: deserialization(Buffer.concat(chunkList).toString())
                     })
                 } catch (err) {
                     reject({
+                        headers: resFromServer.headers,
                         code: resFromServer.statusCode,
                         error: err.message,
                         data: null
@@ -68,6 +70,7 @@ function request(options) {
             // 错误处理
             resFromServer.on('error', (err) => {
                 reject({
+                    headers: resFromServer.headers,
                     code: resFromServer.statusCode,
                     error: err.message,
                     data: null
@@ -78,6 +81,7 @@ function request(options) {
         // 错误处理
         reqISent.on('error', (err) => {
             reject({
+                headers: null,
                 code: null,
                 error: err.message,
                 data: null
@@ -125,62 +129,7 @@ module.exports = {
 // function fetchFactory(method, contentType, serialization, deserialization) {
 //     return function (urlStr, payload, extraHeaders = {}) {
 //         return new Promise((resolve, reject) => {
-//             const url = new URL(urlStr)
-//             let data = null
-//             const headers = { ...extraHeaders }
-//             if (method !== 'GET') {
-//                 data = serialization(payload)
-//                 headers['Content-Type'] = contentType
-//                 headers['Content-Length'] = Buffer.byteLength(data)
-//             }
-//             const reqInfo = {
-//                 hostname: url.hostname,
-//                 port: url.port,
-//                 path: url.pathname + url.search,
-//                 method,
-//                 headers
-//             }
-//             const reqISent = http.request(reqInfo, (resFromServer) => {
-//                 const chunkList = []
-//                 resFromServer.on('data', (buf) => {
-//                     chunkList.push(buf)
-//                 })
-//                 resFromServer.on('end', () => {
-//                     try {
-//                         if (resFromServer.statusCode !== 200) throw new Error('server返回的code不是200')
-//                         resolve({
-//                             code: resFromServer.statusCode,
-//                             error: null,
-//                             data: deserialization(Buffer.concat(chunkList).toString())
-//                         })
-//                     } catch (err) {
-//                         reject({
-//                             code: resFromServer.statusCode,
-//                             error: err.message,
-//                             data: null
-//                         })
-//                     }
-//                 })
-//                 resFromServer.on('error', (err) => {
-//                     reject({
-//                         code: resFromServer.statusCode,
-//                         error: err.message,
-//                         data: null
-//                     })
-//                 })
-//             })
-//             reqISent.on('error', (err) => {
-//                 reject({
-//                     code: null,
-//                     error: err.message,
-//                     data: null
-//                 })
-//             })
-//             reqISent.setTimeout(10000, () => {
-//                 reqISent.destroy(new Error('请求超时'))
-//             })
-//             if (data) reqISent.write(data) // 只有非GET请求才需要写入请求数据
-//             reqISent.end()
+//             // 同样的逻辑
 //         })
 //     }
 // }

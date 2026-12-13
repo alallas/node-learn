@@ -19,7 +19,8 @@ function varifySign(rawKeyValue, signKey, signedValue) {
     const reSignValue = sign(rawKeyValue, signKey)
     // Q: 这里为啥不直接reSignValue === signedValue？
     // A: 因为直接比较每个字节，随着字节长度越长，耗的时间越来越多，攻击者可以枚举所有字符，请求时间耗时越长，这个字符越对
-    return reSignValue.length === signedValue.length && crypto.timingSafeEqual(reSignValue, signedValue)
+    return reSignValue.length === signedValue.length &&
+        crypto.timingSafeEqual(Buffer.from(reSignValue), Buffer.from(signedValue))
 }
 
 // 设置cookie

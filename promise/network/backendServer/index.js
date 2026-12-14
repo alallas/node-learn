@@ -23,7 +23,7 @@ class backendServer {
 
     // 给浏览器setCookie用，其他服务端(非浏览器或静态服务器)不需要调用这个接口
     handleSetAuthCookie(_, reqFromClient, resToSentClient) {
-        const { isNew, toSetCookies } = this.authService.ensureCookie(reqFromClient.headers['cookie'], this.sessions, this.signKey)
+        const { isNew, toSetCookies } = this.authService.ensureCookie(reqFromClient.headers['cookie'])
 
         // 没有cookie才走下面的签发流程
         if (isNew && toSetCookies.length) {

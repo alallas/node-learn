@@ -4,7 +4,7 @@ const { sendErrorToClient } = require('../utils/netUtil.js')
 // 这里用工厂函数便于生产带有不同闭包的中间件
 function createAuthMiddleware(authService) {
     return (req, res, next) => {
-        const userId = authService.verifyCookie(req.headers['cookie'], authService.sessions, authService.signKey)
+        const userId = authService.verifyCookie(req.headers['cookie'])
         // 校验失败：不会走下一步
         if (!userId) return sendErrorToClient(res, '后端鉴权失败', 403)
 

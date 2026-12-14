@@ -1,4 +1,4 @@
-const { CONTENT_TYPE_STRATEGY_DE, CONTENT_TYPE_STRATEGY } = require('./contentTypeStrategy.js')
+const { CONTENT_TYPE_STRATEGY } = require('./contentTypeStrategy.js')
 
 function sendDataToClient(resToSentClient, payload, typeStrategy = CONTENT_TYPE_STRATEGY['json']) {
     const data = typeStrategy.serialization(payload)
@@ -20,21 +20,7 @@ function sendErrorToClient(resToSentClient, errMsg = '出错了', statusCode = 4
     }
 }
 
-function splitHeader(headers) {
-    let contentTypeOfParam = headers['content-type']
-    if (contentTypeOfParam && contentTypeOfParam.includes(';')) {
-        contentTypeOfParam = contentTypeOfParam.split(';')[0]
-    }
-    return contentTypeOfParam
-}
-
-function findContentTypeStrategy(headers) {
-    const contentTypeOfParam = splitHeader(headers) || CONTENT_TYPE_STRATEGY['json'].contentType
-    return CONTENT_TYPE_STRATEGY_DE[contentTypeOfParam]
-}
-
 module.exports = {
     sendDataToClient,
-    sendErrorToClient,
-    findContentTypeStrategy
+    sendErrorToClient
 }

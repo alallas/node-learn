@@ -62,14 +62,13 @@ function generateSetCookie(resToClient, signKey) {
 
 // 获取某个cookie
 // 如果这个cookie被加密了，那么获取不到
-function getCookie(key, reqFromClient, options = {}) {
-    const cookies = reqFromClient.headers['cookie']
-    const cookiesObj = querystring.parse(cookies, '; ', '=')
+function getCookie(key, cookieStr, options = {}) {
+    const cookiesObj = querystring.parse(cookieStr, '; ', '=')
 
     const rawCookie = cookiesObj[key]
     if (!rawCookie) return null
 
-    if (options.signed && options.signKey) {
+    if (options.signKey) {
         if (varifySign(`${key}=${rawCookie}`, options.signKey, cookiesObj[key + '.sig'])) {
             return rawCookie
         } else {

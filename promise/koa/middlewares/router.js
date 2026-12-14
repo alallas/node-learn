@@ -1,17 +1,29 @@
+const { getKey } = require('../utils/routesMapKey.js')
+
 class Router {
     constructor() {
         // Q: 这里为啥用对象, 而不是数组
-        // A: 原本是数组, 我改成对象是为了让接口路由做key, 对应的处理函数作value, 能够一下就能匹配到这个接口对应的处理函数, 空间换时间
+        // A: 源码是数组, 在routes匹配的时候对数组进行filter出method和pathname都匹配的对象，然后compose组合执行所有的fn
+        //    我改成对象是为了让【接口pathname和方法】做key, 对应的处理函数作value, 能够一下就能匹配到这个接口对应的处理函数, 空间换时间
         this.routesMap = {}
     }
 
     // 订阅函数: 把接口路由和对应的处理中间件汇总起来
     // 外部可能针对一个接口订阅两个中间件函数
     get(interfacePath, fn) {
-        if (!this.routesMap[interfacePath]) {
-            this.routesMap[interfacePath] = [fn]
+        const key = getKey(interfacePath, 'GET')
+        if (!this.routesMap[key]) {
+            this.routesMap[key] = [fn]
         } else {
-            this.routesMap[interfacePath].push(fn)
+            this.routesMap[key].push(fn)
+        }
+    }
+    post(interfacePath, fn) {
+        const key = getKey(interfacePath, 'POST')
+        if (!this.routesMap[key]) {
+            this.routesMap[key] = [fn]
+        } else {
+            this.routesMap[key].push(fn)
         }
     }
 
@@ -35,8 +47,8 @@ class Router {
         // 返回的中间件要用箭头函数，因为这个函数里面用到了本类的this
         // 箭头函数可以设置函数体内的this为定义这个函数时外部指向的this，也就是router.routes()的时候定义的这个函数，此时的this就是router
         return async (ctx, next) => {
-            const pathname = ctx.pathname
-            const middlewares = this.routesMap[pathname]
+            const key = getKey(ctx.pathname, ctx.method)
+            const middlewares = this.routesMap[key]
             if (middlewares && middlewares.length) {
                 // 直接执行这个函数就行，整个路由中间件执行完毕之后，compose内部会自动调用next
                 // 记得必须await，compose返回的是promise，不await的话，内部创立promise后，后续中间件直接开始执行了

@@ -8,6 +8,9 @@ const request = {
         const protocol = this.req.socket.encrypted ? 'https' : 'http'
         const url = new URL(this.req.url, `${protocol}://${this.req.headers.host}`)
         return url.pathname
+    },
+    get method() {
+        return this.req.method
     }
 }
 

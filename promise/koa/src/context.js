@@ -50,6 +50,7 @@ function defineFunc(firstProperty, key) {
 
 defineGetterAndSetter('request', 'url')
 defineGetterAndSetter('request', 'pathname')
+defineGetterAndSetter('request', 'method')
 defineGetterAndSetter('response', 'body')
 
 defineFunc('response', 'set')

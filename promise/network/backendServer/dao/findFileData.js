@@ -1,4 +1,4 @@
-const dbPathStr = './dataBase/fileList.json'
+const dbPathStr = '../dataBase/fileList.json'
 const db = require(dbPathStr)
 const fs_sync = require('fs').promises
 const path = require('path')

@@ -3,15 +3,21 @@ const express = require('./src/index.js')
 const app = express()
 
 app.use((req, res, next) => {
-    console.log('第一个中间件执行！')
+    console.log(' ===================== 第一个中间件执行！')
     next()
-    console.log('所有中间件执行完毕！')
+    console.log(' ===================== 所有中间件执行完毕！')
 })
 
 app.use('/user', (req, res, next) => {
     console.log('user的中间件执行！')
     next()
 })
+
+app.use('/order', (req, res, next) => {
+    console.log('order的中间件执行！')
+    next()
+})
+
 
 
 // ==================================1、返回静态资源（静态资源服务器）==================================
@@ -23,6 +29,7 @@ app.use('/user', (req, res, next) => {
 
 // ==================================2、处理接口逻辑（后端服务器）==================================
 
+// （1）普通get和post方法
 app.get('/user/list', (req, res, next) => {
     res.userList = [1]
     next()
@@ -30,16 +37,67 @@ app.get('/user/list', (req, res, next) => {
     res.userList.push(2)
     next()
 }, (req, res, next) => {
+    res.setHeader('Content-Type', 'text/plain;charset=utf-8')
     res.end('get方法的/user/list接口: ' + JSON.stringify(res.userList))
     next()
 })
-
 app.get('/user/list', (req, res, next) => {
     console.log('get方法的/user/list执行完毕')
+    next()
 })
 
-app.post('/user/list', (req, res, next) => {
-    res.end('post方法的/user/list接口，入参是:' + JSON.stringify(req.param))
+app.post('/user/add', (req, res, next) => {
+    console.log('post方法的/user/add执行完毕')
+    res.setHeader('Content-Type', 'text/plain;charset=utf-8')
+    res.end('post方法的/user/add执行完毕，入参是: ')
+    next()
+})
+
+
+
+// （2）动态路由
+// 访问/user/list会走到下面（写在后面的静态路由会匹配到前面的静态路由）
+app.get('/user/:id', (req, res, next) => {
+    res.userId = 1
+    next()
+}, (req, res, next) => {
+    res.userId += 1
+    if (!res.headersSent) {
+        res.setHeader('Content-Type', 'text/plain;charset=utf-8')
+        res.end('get方法的/user/:id接口，路由变量的值是: ' + JSON.stringify(res.params))
+    }
+    console.log('写在后面的:路由会匹配到前面的静态路由: ', res.userId)
+    next()
+})
+
+
+// （3）拦截动态路由的参数对参数做处理
+app.param('id', (req, res, next, value) => {
+    console.log('====拦截id1====', value)
+    req.params.id += 1
+    next()
+})
+app.param('id', (req, res, next, value) => {
+    console.log('====拦截id2====', value)
+    req.params.id += 1
+    next()
+})
+app.param('name', (req, res, next, value) => {
+    console.log('====拦截name1====', value)
+    req.params.name += (';附加的东西: ' + value)
+    next()
+})
+
+// 同一个动态路由有两个layer，对id和name的订阅函数的调用只会调用一次
+// 也就是两个layer打印的req.params是一样的
+app.get('/user/:id/:name', (req, res, next) => {
+    res.setHeader('Content-Type', 'text/plain;charset=utf-8')
+    res.end('get方法的/user/:id/:name接口，第一个layer，路由变量的值是: ' + JSON.stringify(req.params))
+    next()
+})
+app.get('/user/:id/:name', (req, res, next) => {
+    console.log('get方法的/user/:id/:name接口，第二个layer，路由变量的值是: ', JSON.stringify(req.params))
+    next()
 })
 
 

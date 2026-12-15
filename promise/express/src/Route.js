@@ -10,20 +10,18 @@ function Route() {
 Route.prototype.handle = function (req, res, out) {
     let ind = 0
     const scheduler = () => {
-        console.log('--------', req.url, req.method)
         // 边界条件: 一个route层执行完之后, 交回给router主调度器的下一个layer执行, 这里的out就是外部主调度器的scheduler函数
         if (ind >= this.stack.length) return out()
         const layer = this.stack[ind++]
 
         // 子调度器所关注的layer只是method的匹配策略: [用method匹配]
         // 匹配method
-        if (layer.matchMethod(req)) {
-            // 匹配到就串行执行
-            layer.handler(req, res, scheduler)
-        } else {
-            // 匹配不到就继续,进入本层的下一个元素
-            scheduler()
-        }
+
+        // 匹配不到就继续,进入本层的下一个元素
+        if (!layer.matchMethod(req)) return scheduler()
+
+        // 匹配到就串行执行
+        layer.handler(req, res, scheduler)
     }
     scheduler()
 }

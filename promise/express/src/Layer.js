@@ -26,7 +26,7 @@ Layer.prototype.generateRegexp = function () {
 }
 
 
-// 给Route用的, 匹配方法
+// 给Route用的, 匹配method
 Layer.prototype.matchMethod = function (req) {
     // 如果是all方法, 直接匹配
     if (this.method === 'all') return true
@@ -47,11 +47,14 @@ Layer.prototype.matchPathname = function (req) {
     if (this.keys && this.regexp) {
         const matchObj = requestPathname.match(this.regexp)
         if (!matchObj) return false
-        const param = this.keys.reduce((memo, curValue, index) => {
+        const params = this.keys.reduce((memo, curValue, index) => {
             memo[curValue] = matchObj[index + 1]
             return memo
         }, {})
-        req.param = param
+
+        // req.params的意思是：这一层匹配到的参数值
+        // 因此写在Layer处，每次匹配pathname都需要重新赋值
+        req.params = params
         return true
     }
 

@@ -8,7 +8,6 @@ function Application() {
 
 
 // 基本上除了listen，app的所有方法都让权给Router，因为她是主调度层
-
 Application.prototype.listen = function (port, fn) {
     const server = http.createServer((req, res) => {
         this._router.handleRequest(req, res)
@@ -28,14 +27,21 @@ Application.prototype.use = function (pathname, handler) {
 
 // 路由中间件的订阅函数
 methods.forEach((method) => {
-    Application.prototype[method] = function (pathname, handler) {
-        if (typeof pathname !== 'string' || typeof handler !== 'function') {
+    Application.prototype[method] = function (pathname, ...handlers) {
+        if (typeof pathname !== 'string' || handlers.some(fn => typeof fn !== 'function')) {
             throw new Error('路由中间件缺少参数')
         }
-        this._router[method](pathname, handler)
+        this._router[method](pathname, ...handlers)
     }
 })
 
+// 动态路由的参数处理方法的订阅函数
+Application.prototype.param = function (key, handler) {
+    if (typeof key !== 'string' || typeof handler !== 'function') {
+        throw new Error('param方法缺少参数')
+    }
+    this._router.param(key, handler)
+}
 
 module.exports = Application
 

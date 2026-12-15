@@ -3,12 +3,18 @@ const Route = require('./Route.js')
 const methods = require('./utils/methods.js')
 
 function Router() {
-    this.stack = []
+    this.stack = []; // 存中间件layer
+    this.paramStack = {}; // 存id及其处理函数
 }
 
 // 每次请求到来时执行的调度函数: 调度stack里面的Layer串行执行
 // (外部通过是否调用cb决定是否走下一步, 因此不能用for+await的方式, 用scheduler的回调方法)
 Router.prototype.handleRequest = function (req, res) {
+    // 每次请求来的时候，都重新建一个param是否已经执行过的标识对象：
+    // 这样请求完毕不需要清理，因为每次来请求都会新建一个全新的
+    const paramCalled = {}
+
+    // 开始调度
     let ind = 0
     const scheduler = () => {
         // 边界条件: 主调度器执行完之后, 直接退出
@@ -17,13 +23,17 @@ Router.prototype.handleRequest = function (req, res) {
 
         // 主调度器所关注的layer只是pathname的匹配策略: [是前缀/全量匹配, 用正则匹配]
         // 匹配pathname
-        if (layer.matchPathname(req)) {
-            // 匹配到就串行执行, 每个handler即中间件的执行函数的入参都是req,res,next
-            layer.handler(req, res, scheduler)
-        } else {
-            // 匹配不到就继续,进入本层的下一个元素
-            scheduler()
-        }
+
+        // 匹配不到就继续,进入本层的下一个元素
+        if (!layer.matchPathname(req)) return scheduler()
+
+        // 匹配到就串行执行, 每个handler即中间件的执行函数的入参都是req,res,next
+        const out = () => layer.handler(req, res, scheduler)
+
+        // 如果是静态路由，不需要处理param参数，直接匹配到
+        if (!layer.keys) return out()
+        // 如果是动态路由，需要先调度执行已订阅的param函数, 内部执行完之后才会调用out，进入子路由处理系统
+        this.scheduleParam(layer.keys, paramCalled, out, req, res)
     }
     scheduler()
 }
@@ -46,8 +56,58 @@ methods.forEach((method) => {
         // 此外需要把执行逻辑全权交给子调度器处理
         route[method](pathname, ...handlers)
     }
-
 })
+
+// 动态路由的参数处理方法的订阅函数
+Router.prototype.param = function (key, handler) {
+    if (!this.paramStack[key]) {
+        this.paramStack[key] = [handler]
+    } else {
+        this.paramStack[key].push(handler)
+    }
+}
+
+// 调度param函数的调度器
+// Q： 什么时候清理called，是每次请求结束的时候。
+// A： 换个方向想，每次请求来的时候都是全新的called，在每次请求来的时候都新建一个全新的paramCalled对象，这样就不需要清理
+Router.prototype.scheduleParam = function (keys, paramCalled, out, req, res) {
+    // keys是一个数组, 比如[id, name]
+    // 一个key对应又多个处理函数，
+    // 因此，两层串行调度器
+
+    // 第一层串行调度器需要用箭头函数，因为里面用到this.paramStack
+    let ind = 0
+    const scheduler1 = () => {
+        if (ind >= keys.length) return out()
+        const key = keys[ind++]
+        const paramHandlers = this.paramStack[key]
+        // 这个动态路由的key没有写param函数，不调用，继续下一个key
+        if (!paramHandlers) return scheduler1()
+
+        // 同一个请求内，param函数已经被调用过且前后值一样，不再调用
+        // Q：为啥需要判断“前后值一样”？
+        // A：【场景是：/:id/y 和 /x/:id 两个路由，访问的路由是/x/y】
+        //    id对应的是不同的值，属于不同路由的id，概念不一样，需要重新调用param函数
+        if (paramCalled[key] && paramCalled[key].called) return scheduler1()
+
+        // 开始调度一个key数组内的多个函数
+        const oldValue = req.params[key]
+        // 是否调用过，修改后的新值是什么，老值是什么？？？？？？
+        paramCalled[key] = { called: true }
+        processParam(paramHandlers, oldValue, scheduler1)
+    }
+    scheduler1()
+
+    function processParam(handlers, oldValue, out) {
+        let ind = 0;
+        const scheduler2 = () => {
+            if (ind >= handlers.length) return out()
+            const handler = handlers[ind++]
+            handler(req, res, scheduler2, oldValue)
+        }
+        scheduler2()
+    }
+}
 
 
 module.exports = Router

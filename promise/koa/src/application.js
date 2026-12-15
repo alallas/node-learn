@@ -3,7 +3,7 @@ const EventEmitter = require('events')
 const context = require('./context.js')
 const request = require('./request.js')
 const response = require('./response.js')
-const {checkTypeOfValue} = require('../utils/type.js')
+const {checkTypeOfValue} = require('./utils/type.js')
 
 
 class Koa extends EventEmitter{

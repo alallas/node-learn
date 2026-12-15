@@ -3,8 +3,10 @@ const { getKey } = require('../utils/routesMapKey.js')
 class Router {
     constructor() {
         // Q: 这里为啥用对象, 而不是数组
-        // A: 源码是数组, 在routes匹配的时候对数组进行filter出method和pathname都匹配的对象，然后compose组合执行所有的fn
+        // A: 源码是数组, 数组里面是对象{pathname, method, handlers, regexp}, 
+        //    在请求到来匹配的时候对数组进行filter出method和pathname都匹配的对象（其中pathname的匹配是用regexp，针对/user/:id的情况），然后compose组合执行所有的handlers
         //    我改成对象是为了让【接口pathname和方法】做key, 对应的处理函数作value, 能够一下就能匹配到这个接口对应的处理函数, 空间换时间
+        //    但是这样也有坏处，只能精确匹配pathname，针对/user/:id这种路由无法精确匹配
         this.routesMap = {}
     }
 

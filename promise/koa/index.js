@@ -1,8 +1,8 @@
 const path = require('path')
 const Koa = require('./src/application.js')
-const static = require('./middlewares/static.js')
-const Router = require('./middlewares/router.js')
-const reqBodyParser = require('./middlewares/reqBodyParser.js')
+const static = require('./src/middlewares/static.js')
+const Router = require('./src/middlewares/router.js')
+const reqBodyParser = require('./src/middlewares/reqBodyParser.js')
 
 // 1、每一个中间件都会有ctx和next的入参：
 // （1）next等同于cb，内部会调用调度器方法，调度下一个中间件继续执行

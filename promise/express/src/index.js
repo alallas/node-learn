@@ -24,14 +24,16 @@
 
 const Application = require('./Application.js')
 const Router = require('./Router.js')
+const middlewares = require('./middlewares/index.js')
 
+// 供外部使用的express函数：
 // express入口就是新建一个应用实例的函数，外部直接调用express()出来的是一个应用的实例
 // 相比koa，koa直接导出一个类，外部new 类就行，出来的也是应用的实例
 function CreateApplication() {
     return new Application()
 }
 
-// 【旧方法】给子路由使用的方法：
+// 给子路由使用的方法【旧方法】：
 // express.Router()用于拿到一个router实例, 由她来订阅方法
 // 最后返回中间件函数在use那边直接使用
 // CreateApplication.Router = function () {
@@ -55,11 +57,18 @@ function CreateApplication() {
 //     return middlewareReturn
 // }
 
-// 【新方法】：改造Router的写法之后，这里可以直接return Router()
+// 给子路由使用的方法【新方法】：
+// 改造Router的写法之后，这里可以直接return Router()
 // 相比于上面的旧写法：这里返回的router的__proto__是一个函数，而不是上面所写的一个实例对象
 CreateApplication.Router = function () {
     return Router()
 }
+
+
+// 给express挂上中间件，外部可以express.middleware()这样使用
+Object.entries(middlewares).forEach(([key, value]) => {
+    CreateApplication[key] = value
+})
 
 module.exports = CreateApplication
 

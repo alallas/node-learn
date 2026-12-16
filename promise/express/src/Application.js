@@ -13,6 +13,8 @@ Application.prototype.listen = function (port, fn) {
         this._router.handleRequest(req, res)
     })
     server.listen(port, fn)
+    server.on('error', fn)
+    return server
 }
 
 // 普通中间件的订阅函数

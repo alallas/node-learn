@@ -1,4 +1,5 @@
 const express = require('./src/index.js')
+const { orderRouter, inventoryRouter } = require('./routers/index.js')
 
 const app = express()
 
@@ -54,8 +55,13 @@ app.post('/user/add', (req, res, next) => {
 })
 
 
+// （2）子路由
+app.use('/order', orderRouter)
+app.use('/inventory', inventoryRouter)
 
-// （2）动态路由
+
+
+// （3）动态路由
 // 访问/user/list会走到下面（写在后面的静态路由会匹配到前面的静态路由）
 app.get('/user/:id', (req, res, next) => {
     res.userId = 1
@@ -71,7 +77,7 @@ app.get('/user/:id', (req, res, next) => {
 })
 
 
-// （3）拦截动态路由的参数对参数做处理
+// （4）拦截动态路由的参数对参数做处理
 app.param('id', (req, res, next, value) => {
     req.params.id += 1
     next()

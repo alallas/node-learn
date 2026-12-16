@@ -23,12 +23,43 @@
 
 
 const Application = require('./Application.js')
+const Router = require('./Router.js')
 
 // express入口就是新建一个应用实例的函数，外部直接调用express()出来的是一个应用的实例
 // 相比koa，koa直接导出一个类，外部new 类就行，出来的也是应用的实例
-function createApplication() {
+function CreateApplication() {
     return new Application()
 }
 
-module.exports = createApplication
+// 【旧方法】给子路由使用的方法：
+// express.Router()用于拿到一个router实例, 由她来订阅方法
+// 最后返回中间件函数在use那边直接使用
+// CreateApplication.Router = function () {
+//     const router = new Router()
+//     function middlewareReturn(req, res, next) {
+//         // 【核心】改掉req的url的值（这样一来这个子router里面就是用截取后的url去匹配后半部分的pathname），
+//         //        然后子router整个调度完毕之后，再在next之前改回去
+
+//         // Q：如何拿到每一layer的pathname然后截掉req呢？在这里是不知道匹配好的layer是什么的？
+//         // A：谁知道匹配好的layer信息？在【layer的match方法】或【调度器里match成功之后handler执行之前的地方】
+//         //    为了让match方法保持纯match逻辑，在调度器match之后改req的值。一层结束后，恢复req的值
+//         // req.baseUrl = layer.pathname
+//         // req.originalUrl = req.url;
+//         // req.url = req.url.substring(layer.pathname.length)
+
+//         // 执行子router内部的调度，整个执行完毕之后，调用next，才回到主router继续下一步
+//         router.handleRequest(req, res, next)
+//     }
+//     // 挂原型，以便可以拿这个函数对象访问app的原型方法
+//     middlewareReturn.__proto__ = router
+//     return middlewareReturn
+// }
+
+// 【新方法】：改造Router的写法之后，这里可以直接return Router()
+// 相比于上面的旧写法：这里返回的router的__proto__是一个函数，而不是上面所写的一个实例对象
+CreateApplication.Router = function () {
+    return Router()
+}
+
+module.exports = CreateApplication
 

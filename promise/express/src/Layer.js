@@ -15,7 +15,7 @@ function Layer({ pathname, handler, end, method }) {
 
 
 // 处理动态的路由
-// 1. 让/user/:id/:name 转化为 ^\/user\/([^\/]+)\/([^\/]+)$
+// 1. 让/user/:id/:name 转化为 ^\/user\/([^\/]+)\/([^\/]+)
 // 2. 请求来的时候用上面的正则去exec请求的真正的pathname, 成功就说明匹配上了, 并且还能拿到参数的value
 Layer.prototype.generateRegexp = function () {
     if (this.pathname.includes(':')) {
@@ -37,13 +37,14 @@ Layer.prototype.matchMethod = function (req) {
 
 
 // 给Router用的, 匹配pathname
-// 因为pathname有可能是/user/:id这种动态的, 因此需要进行解析, 给req挂param来供后续使用
+// 因为pathname有可能是/user/:id这种动态的, 因此需要进行解析, 并且给req挂param来供后续使用
+// 返回值约定：false 或者 { matchedStr: xxx }
 Layer.prototype.matchPathname = function (req) {
     const protocol = req.socket.encrypted ? 'https' : 'http'
     const url = new URL(req.url, `${protocol}://${req.headers.host}`)
     const requestPathname = url.pathname
 
-    // 处理动态路由的匹配，顺便把key/value挂到req上
+    // 处理动态路由：顺便把key/value挂到req上
     if (this.keys && this.regexp) {
         const matchObj = requestPathname.match(this.regexp)
         if (!matchObj) return false
@@ -52,20 +53,44 @@ Layer.prototype.matchPathname = function (req) {
             return memo
         }, {})
 
-        // req.params的意思是：这一层匹配到的参数值
-        // 每一层的url参数有可能不一样，每处理一层就要重新赋值
-        req.params = params
-        return true
+        const matchedStr = matchObj[0]
+        const rest = requestPathname.slice(matchedStr.length)
+
+        if (this.end) {
+            // 路由中间件：需要全量匹配
+            if (rest === '') {
+                // req.params的意思是：这一层匹配到的参数值
+                // 每一层的url参数有可能不一样，每处理一层就要重新赋值
+                req.params = params
+                return { matchedStr }
+            }
+        } else {
+            // 普通中间件：只需要匹配前缀
+            if (rest === '' || rest[0] === '/') {
+                // req.params的意思是：这一层匹配到的参数值
+                // 每一层的url参数有可能不一样，每处理一层就要重新赋值
+                req.params = params
+                return { matchedStr }
+            }
+        }
+        return false
     }
 
     // 处理静态路由:
     if (this.end) {
-        // 需要全量匹配（路由中间件）
-        return requestPathname === this.pathname
+        // 路由中间件：需要全量匹配
+        const matched = requestPathname === this.pathname
+        if (matched) return { matchedStr: this.pathname }
+        return false
     } else {
-        // 只需要匹配前缀(普通中间件)
-        if (this.pathname === '/') return true
-        if (requestPathname.startsWith(this.pathname)) return true
+        // 普通中间件：只需要匹配前缀
+        // 支持这个写法，/直接放行
+        if (this.pathname === '/') return { matchedStr: this.pathname }
+
+        // 防止pathname是/user，但是匹配了/userful的情况
+        const rest = requestPathname.slice(this.pathname.length)
+        if (rest === '' || rest[0] === '/') return { matchedStr: this.pathname }
+
         return false
     }
 }

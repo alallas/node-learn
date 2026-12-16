@@ -2,7 +2,7 @@ const Layer = require('./Layer.js')
 const Route = require('./Route.js')
 const methods = require('./utils/methods.js')
 
-const RouterProto = function() {}
+const RouterProto = function () { }
 
 // 旧写法，适配D:\Repos\node-learn\promise\express\src\index.js的旧写法
 // function Router() {
@@ -30,7 +30,21 @@ function Router() {
 
 // 每次请求到来时执行的调度函数: 调度stack里面的Layer串行执行
 // (外部通过是否调用cb决定是否走下一步, 因此不能用for+await的方式, 用scheduler的回调方法)
-RouterProto.handleRequest = function (req, res, done = () => { }) {
+RouterProto.handleRequest = function (
+    req,
+    res,
+    done = (err) => {
+        if (!res.headersSent) {
+            if (err) {
+                res.statusCode = 500
+                res.end(err.message || err)
+            } else {
+                res.statusCode = 404
+                res.end('404')
+            }
+        }
+    }
+) {
     // 请求层面的东西：
     // 1、param是否已经执行过的标识对象：
     // 每次请求来的时候，都重新建一个全新的对象，这样请求完毕不需要清理
@@ -40,9 +54,9 @@ RouterProto.handleRequest = function (req, res, done = () => { }) {
 
     // 开始调度
     let ind = 0
-    const scheduler = () => {
+    const scheduler = (err) => {
         // 边界条件: 主调度器执行完之后, 直接退出
-        if (ind >= this.stack.length) return done()
+        if (ind >= this.stack.length) return done(err)
 
         // 主调度器所关注的layer只是pathname的匹配策略: [是前缀/全量匹配, 用正则匹配]
         // 匹配pathname：
@@ -50,17 +64,28 @@ RouterProto.handleRequest = function (req, res, done = () => { }) {
         const matched = layer.matchPathname(req)
 
         // 匹配不到就继续,进入本层的下一个元素
-        if (!matched) return scheduler()
+        if (!matched) return scheduler(err)
 
         // 匹配到：
+        // 如果有错误, 找到四个参数的中间件handler执行 
+        if (err) {
+            if (layer.handler.length === 4) return layer.handler(err, req, res, scheduler)
+            return scheduler(err)
+        }
+        // 如果没有错误则:
+
+        // 如果此时的函数有四个入参,不能执行
+        if (layer.handler.length === 4) return scheduler(err)
+
+        // 定义好执行layer的handler的函数,目的是前后裹上一些内部逻辑
         const runLayerHandler = () => {
             // 1. 对于普通中间件，layer的层调度函数执行前，先操作下req的url的裁剪操作（主要是为了子路由服务）
             if (!layer.end) this.trimPrefix(layer.pathname, matched.matchedStr, req)
 
-            const goNextLayer = () => {
+            const goNextLayer = (err) => {
                 // 2. 对于普通中间件，整一个layer层结束之后，恢复req的url的裁剪
                 if (!layer.end) this.resumeTrimedPrefix(layer.pathname, matched.matchedStr, req)
-                scheduler()
+                scheduler(err)
             }
             // 3. 串行执行, 每个handler即中间件的执行函数的入参都是req,res,next
             layer.handler(req, res, goNextLayer)

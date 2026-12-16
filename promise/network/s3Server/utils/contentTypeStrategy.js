@@ -5,15 +5,16 @@ const CONTENT_TYPE_STRATEGY = {
         deserialization: (data) => JSON.parse(data)
     },
     'text': {
-        contentType: 'text/plain;charset=utf-8',
+        contentType: 'text/plain',
         serialization: (payload) => payload,
         deserialization: (data) => data
     },
     'html': {
-        contentType: 'text/html;charset=utf-8',
+        contentType: 'text/html',
         serialization: (payload) => payload,
         deserialization: (data) => data
     },
+    // 带文件的form表单或者new FormData的请求头
     'formData': {
         contentType: 'multipart/form-data',
         serialization: (payload) => payload,
@@ -61,6 +62,21 @@ const CONTENT_TYPE_STRATEGY = {
             })
             return finalData
         }
+    },
+    // 这是form标签原生请求默认的请求头（提交按钮的type为submit，请求当前域名+action的url，比如<form method="POST" action="/login">）
+    // body的数据格式是：user=x&pass=y的类型，等同于new URLSearchParams({ user: 'x', pass: 'y' })
+    'urlencoded': {
+        contentType: 'application/x-www-form-urlencoded',
+        serialization: (payload) => payload,
+        deserialization: (data) => {
+            const keyValueList = data.split('&')
+            const finalData = {}
+            keyValueList.forEach(keyValue => {
+                const [key, value] = keyValue.split('=')
+                finalData[key] = value
+            })
+            return finalData
+        }
     }
 }
 
@@ -69,7 +85,8 @@ Object.entries(CONTENT_TYPE_STRATEGY).forEach(([key, value]) => {
     CONTENT_TYPE_STRATEGY_DE[value.contentType] = {
         serialization: value.serialization,
         deserialization: value.deserialization,
-        contentType: value.contentType
+        contentType: value.contentType,
+        key
     }
 })
 

@@ -7,6 +7,11 @@ function static(parentPath) {
         const protocol = req.socket.encrypted ? 'https' : 'http'
         const url = new URL(req.url, `${protocol}://${req.headers.host}`)
         const pathname = path.join(parentPath, url.pathname)
+
+        // 场景是，我请求的接口路径为../../etc/passwd，仍然能够请求到这个文件
+        // 保证处理后的路径还是由parentPath开头
+        if (!pathname.startsWith(parentPath)) return next()
+
         fs.stat(pathname, (err, state) => {
             // 不存在文件，就不是静态资源，走下面的中间件
             if (err) return next()

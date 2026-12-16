@@ -7,9 +7,12 @@ function bodyParser() {
         req.on('end', () => {
             try {
                 const rawData = Buffer.concat(chunkList).toString()
-                const contentTypeStrategy = CONTENT_TYPE_STRATEGY_DE[req.headers['content-type']]
+                const contentType = req.headers['content-type'] || ''
+                const baseType = contentType.split(';')[0].trim()
+                const contentTypeStrategy = CONTENT_TYPE_STRATEGY_DE[baseType]
+
                 if (contentTypeStrategy) {
-                    req.body = contentTypeStrategy.deserialization(rawData)
+                    req.body = contentTypeStrategy.deserialization(rawData, req.headers)
                 } else {
                     req.body = rawData
                 }

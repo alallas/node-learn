@@ -28,7 +28,7 @@ function fastMethod() {
                 pathname = path.join(root, filePath)
             }
             fs.stat(pathname, (err) => {
-                if (err) throw err
+                if (err) return next(err)
                 res.setHeader('Content-Type', mime.getType(pathname) + ';charset=utf-8')
                 fs.createReadStream(pathname).pipe(res)
             })

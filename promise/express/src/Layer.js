@@ -53,7 +53,7 @@ Layer.prototype.matchPathname = function (req) {
         }, {})
 
         // req.params的意思是：这一层匹配到的参数值
-        // 因此写在Layer处，每次匹配pathname都需要重新赋值
+        // 每一层的url参数有可能不一样，每处理一层就要重新赋值
         req.params = params
         return true
     }

@@ -73,17 +73,14 @@ app.get('/user/:id', (req, res, next) => {
 
 // （3）拦截动态路由的参数对参数做处理
 app.param('id', (req, res, next, value) => {
-    console.log('====拦截id1====', value)
     req.params.id += 1
     next()
 })
 app.param('id', (req, res, next, value) => {
-    console.log('====拦截id2====', value)
     req.params.id += 1
     next()
 })
 app.param('name', (req, res, next, value) => {
-    console.log('====拦截name1====', value)
     req.params.name += (';附加的东西: ' + value)
     next()
 })

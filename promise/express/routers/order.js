@@ -1,8 +1,9 @@
 const express = require('../src/index.js')
-
+const orderA = require('./order-a.js')
 const router = express.Router()
 
 
+router.use('/a', orderA)
 
 router.get('/list', (req, res, next) => {
     res.end('/order/list')

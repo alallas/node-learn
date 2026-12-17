@@ -48,6 +48,7 @@ Layer.prototype.matchPathname = function (req) {
     if (this.keys && this.regexp) {
         const matchObj = requestPathname.match(this.regexp)
         if (!matchObj) return false
+        
         const params = this.keys.reduce((memo, curValue, index) => {
             memo[curValue] = matchObj[index + 1]
             return memo
@@ -88,8 +89,7 @@ Layer.prototype.matchPathname = function (req) {
         if (this.pathname === '/') return { matchedStr: this.pathname }
 
         // 防止pathname是/user，但是匹配了/userful的情况
-        const rest = requestPathname.slice(this.pathname.length)
-        if (rest === '' || rest[0] === '/') return { matchedStr: this.pathname }
+        if (requestPathname === this.pathname || requestPathname.startsWith(this.pathname + '/')) return { matchedStr: this.pathname }
 
         return false
     }

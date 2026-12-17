@@ -20,7 +20,7 @@ function fastMethod() {
             valueSendMap[type](value, res)
         }
         res.sendFile = (filePath, options) => {
-            const { root } = options
+            const { root } = options || {}
             let pathname = ''
             if (!root) {
                 pathname = filePath

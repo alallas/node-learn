@@ -1,7 +1,7 @@
 const express = require('../src/index.js')
+const path = require('path')
 
 const router = express.Router()
-
 
 
 router.get('/list', (req, res, next) => {
@@ -13,7 +13,8 @@ router.get('/:id', (req, res, next) => {
 })
 
 router.post('/create', (req, res, next) => {
-    res.end('/inventory/create')
+    console.log('/inventory/create')
+    res.sendFile(path.join(__dirname, '../public2/template2.js'))
 })
 
 module.exports = router

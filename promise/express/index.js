@@ -1,5 +1,7 @@
 const express = require('./src/index.js')
 const { orderRouter, inventoryRouter } = require('./routers/index.js')
+const path = require('path')
+
 
 const app = express()
 
@@ -21,14 +23,20 @@ app.use('/order', (req, res, next) => {
 
 
 
+// ==================================0、工具中间件==================================
+app.use(express.loggerForFirstMw())
+app.use(express.fastMethod())
+
+
 // ==================================1、返回静态资源（静态资源服务器）==================================
-
-
-
-
+app.use(express.static(path.join(__dirname, 'public1')))
+app.use(express.static(path.join(__dirname, 'public2')))
 
 
 // ==================================2、处理接口逻辑（后端服务器）==================================
+// （0）中间件部分
+app.use(express.bodyParser())
+
 
 // （1）普通get和post方法
 app.get('/user/list', (req, res, next) => {
@@ -39,7 +47,7 @@ app.get('/user/list', (req, res, next) => {
     next()
 }, (req, res, next) => {
     res.setHeader('Content-Type', 'text/plain;charset=utf-8')
-    res.end('get方法的/user/list接口: ' + JSON.stringify(res.userList))
+    res.send('get方法的/user/list接口: ' + JSON.stringify(res.userList))
     next()
 })
 app.get('/user/list', (req, res, next) => {
@@ -50,7 +58,7 @@ app.get('/user/list', (req, res, next) => {
 app.post('/user/add', (req, res, next) => {
     console.log('post方法的/user/add执行完毕')
     res.setHeader('Content-Type', 'text/plain;charset=utf-8')
-    res.end('post方法的/user/add执行完毕，入参是: ')
+    res.send('post方法的/user/add执行完毕，入参是:' + JSON.stringify(req.body))
     next()
 })
 
@@ -70,7 +78,7 @@ app.get('/user/:id', (req, res, next) => {
     res.userId += 1
     if (!res.headersSent) {
         res.setHeader('Content-Type', 'text/plain;charset=utf-8')
-        res.end('get方法的/user/:id接口，路由变量的值是: ' + JSON.stringify(res.params))
+        res.send('get方法的/user/:id接口，路由变量的值是: ' + JSON.stringify(res.params))
     }
     console.log('写在后面的:路由会匹配到前面的静态路由: ', res.userId)
     next()
@@ -95,18 +103,13 @@ app.param('name', (req, res, next, value) => {
 // 也就是两个layer打印的req.params是一样的
 app.get('/user/:id/:name', (req, res, next) => {
     res.setHeader('Content-Type', 'text/plain;charset=utf-8')
-    res.end('get方法的/user/:id/:name接口，第一个layer，路由变量的值是: ' + JSON.stringify(req.params))
+    res.send('get方法的/user/:id/:name接口，第一个layer，路由变量的值是: ' + JSON.stringify(req.params))
     next()
 })
 app.get('/user/:id/:name', (req, res, next) => {
     console.log('get方法的/user/:id/:name接口，第二个layer，路由变量的值是: ', JSON.stringify(req.params))
     next()
 })
-
-
-
-
-
 
 
 

@@ -67,14 +67,40 @@ M+2字节
 - YEAR 1字节 年 YYYY或YY(少用)
 - TIME 3字节 时间 HH:MM:SS
 - DATE 3字节 日期 YYYY-MM-DD
-- DATETIME 8字节 日期时间 YYYY-MM-DD HH:MM:SS
+- DATETIME 8字节 日期时间 YYYY-MM-DD HH:MM:SS（用的最多）
 - TIMESTAMP 4字节 日期时间 YYYY-MM-DD HH:MM:SS（在不同的时区展示不同的时间值，比较大小更快）
 
 
-6. 文本类型：CHAR VARCHAR TINYTEXT TEXT MEDIUMTEXT LONGTEXT
+6. 文本类型：
+- CHAR(M) 固定M个字符，M默认是1，如果存中文则是M*3个字节。实际长度小于M在右侧填充空格以达到M的长度。检索的时候会去掉空格。
+- VARCHAR(M) 最大M个字符，如果存中文则最大M*3个字节。实际字节数为：实际长度+1个字节（+1的字节用于记录M的长度）。M最大是65535字节，一个汉字占据3个字节，因此对于M意为最大中文字符长度是65535/3=21845
+- TINYTEXT 实际长度+2个字节 存储长文本，单独用表存储
+- TEXT 实际长度+2个字节 存储长文本，单独用表存储
+- MEDIUMTEXT 实际长度+3个字节 存储长文本，单独用表存储
+- LONGTEXT 实际长度+4个字节 存储长文本，单独用表存储
+
+
 7. 枚举类型：ENUM
+1或2个字节
+
+
+
 8. 集合类型：SET
-9. 二进制字符串类型：BINARY
+1,2,3,4或8个字节
+成员上限64个
+
+
+9. 二进制字符串类型：
+（少用，文件存在s3）
+- BINARY 固定长度，默认是1
+- VARBINARY(M) 动态长度
+- TINYBLOB 实际长度+1个字节（存图片/音频/视频）
+- BLOB 实际长度+2个字节（存图片/音频/视频）
+- MEDIUMBLOB 实际长度+3个字节（存图片/音频/视频）
+- LONGBLOB 实际长度+4个字节（存图片/音频/视频）
+
+
+
 
 
 

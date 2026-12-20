@@ -75,15 +75,12 @@ SELECT BIN(f2), HEX(f2), f2 + 0 FROM test_bit1
 
 SELECT * FROM test_bit1
 
-
-
-
 -- 5. 日期时间形式
 CREATE TABLE test_date1 (
     f1 YEAR, -- 1字节 年 YYYY或YY(少用)
     f2 TIME, -- 3字节 时间 HH:MM:SS
     f3 DATE, -- 3字节 日期 YYYY-MM-DD
-    f4 DATETIME, -- 8字节 日期时间 YYYY-MM-DD HH:MM:SS
+    f4 DATETIME, -- 8字节 日期时间 YYYY-MM-DD HH:MM:SS（用的最多）
     f5 TIMESTAMP -- 4字节 日期时间 YYYY-MM-DD HH:MM:SS（在不同的时区展示不同的时间值，比较大小更快）
 )
 
@@ -91,13 +88,90 @@ CREATE TABLE test_date1 (
 INSERT INTO test_date1 (f1) VALUES ("2022"), (2077)
 
 -- 前面的单数字表示过了n天
-INSERT INTO test_date1 (f2) VALUES ("2 23:59:59"), ("05"), (CURTIME())
+INSERT INTO
+    test_date1 (f2)
+VALUES ("2 23:59:59"),
+    ("05"),
+    (CURTIME())
 
-INSERT INTO test_date1 (f3) VALUES (20220101), ("2077-01-01"), ("20270101"), (CURDATE())
+INSERT INTO
+    test_date1 (f3)
+VALUES (20220101),
+    ("2077-01-01"),
+    ("20270101"),
+    (CURDATE())
 
-INSERT INTO test_date1 (f4) VALUES (20220101060000), ("2077-01-01 00:00:59"), (NOW()), (CURRENT_TIMESTAMP())
+INSERT INTO
+    test_date1 (f4)
+VALUES (20220101060000),
+    ("2077-01-01 00:00:59"),
+    (NOW()),
+    (CURRENT_TIMESTAMP())
 
 SELECT * FROM test_date1
+
+-- 6. 字符串形式
+CREATE TABLE test_char1 (
+    f1 CHAR(5), -- 固定M个字符，M默认是1，如果存中文则是M*3个字节。实际长度小于M在右侧填充空格以达到M的长度。检索的时候会去掉空格。
+    f2 VARCHAR(5), -- 最大M个字符，如果存中文则最大M*3个字节。实际字节数为：实际长度+1个字节（+1的字节用于记录M的长度）。M最大是65535字节，一个汉字占据3个字节，因此对于M意为最大中文字符长度是65535/3=21845
+    f3 TINYTEXT, -- 实际长度+2个字节 存储长文本，单独用表存储
+    f4 TEXT, -- 实际长度+2个字节 存储长文本，单独用表存储
+    f5 MEDIUMTEXT, -- 实际长度+3个字节 存储长文本，单独用表存储
+    f6 LONGTEXT -- 实际长度+4个字节 存储长文本，单独用表存储
+)
+
+INSERT INTO test_char1 (f1) VALUES ("你好啊小黑"), ("11111"), ('ab')
+
+INSERT INTO test_char1 (f2) VALUES ("你好啊小黑")
+
+INSERT INTO test_char1 (f4) VALUES ("你好啊小黑")
+
+SELECT * FROM test_char1
+
+-- 7. 枚举形式
+CREATE TABLE test_enum1 (f1 ENUM('进行中', '已完成'))
+
+INSERT INTO test_enum1 (f1) VALUES ("进行中"), ("已完成")
+
+-- 使用索引添加
+INSERT INTO test_enum1 (f1) VALUES (2)
+
+SELECT * FROM test_enum1
+
+-- 8. 集合形式
+CREATE TABLE test_set1 (f1 SET('A', 'B', 'C'))
+
+-- 存入相同的字符会自动去重
+INSERT INTO test_set1 (f1) VALUES ("C,B"), ("A,B,C,A")
+
+-- 不能添加不存在的，会报错
+INSERT INTO test_set1 (f1) VALUES ("A,D")
+
+-- 使用索引添加
+INSERT INTO test_set1 (f1) VALUES (2)
+
+SELECT * FROM test_set1
+
+
+
+
+
+-- 9. 二进制形式
+CREATE TABLE test_binary1 (
+    f1 BINARY, -- 固定长度默认是1
+    f2 BINARY(3), -- 固定长度
+    f3 VARBINARY(3), -- 动态长度
+    f4 TINYBLOB, -- 实际长度+1个字节
+    f5 BLOB, -- 实际长度+2个字节
+    f6 MEDIUMBLOB, -- 实际长度+3个字节
+    f7 LONGBLOB -- 实际长度+4个字节
+)
+
+INSERT INTO test_binary1 (f2) VALUES ("ab")
+
+INSERT INTO test_binary1 (f3) VALUES ("ab")
+
+SELECT * FROM test_binary1
 
 
 

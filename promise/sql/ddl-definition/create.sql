@@ -25,6 +25,16 @@ CREATE TABLE IF NOT EXISTS users (
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 ) COMMENT '用户表';
 
+
+CREATE TABLE orders (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    user_id INT NOT NULL,
+    amount DECIMAL(10,2) NOT NULL,
+    status TINYINT DEFAULT 0 COMMENT '0=未支付, 1=已支付',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id)
+) COMMENT '订单表';
+
 -- 有一个计算列，意思是这个字段是由其他字段计算而来
 CREATE TABLE IF NOT EXISTS test1 (
     id INT PRIMARY KEY AUTO_INCREMENT,

@@ -6,7 +6,8 @@ DESC users
 
 SELECT * FROM users;
 SELECT * FROM users_copy;
-SELECT * FROM test1
+SELECT * FROM test1;
+SELECT * FROM orders;
 
 -- 添加数据
 -- 普通添加
@@ -14,6 +15,11 @@ INSERT INTO users (username, email, age, gender)
 VALUES
 ('zyl', 'zyl@gamil.com', 28, 2),
 ('zxq', 'zxq12@qq.com', 20, 3);
+
+INSERT INTO orders (user_id, amount, status)
+VALUES
+(1, 56000, 1),
+(2, 2200, 0);
 
 INSERT INTO test1 (aa, bb)
 VALUES
